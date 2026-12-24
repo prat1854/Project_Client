@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Layers, ArrowLeft } from 'lucide-react';
-import { apiFetch } from '../lib/api';
+import { apiFetch, ApiError } from '../lib/api';
 import { useToast } from '../context/ToastContext';
 import { Button } from '../components/ui/Button';
 
@@ -11,32 +11,28 @@ export const ForgotPasswordPage: React.FC = () => {
 
   const [step, setStep] = useState<'request' | 'reset'>('request');
   const [email, setEmail] = useState('');
-  const [token, setToken] = useState('');
+  const [otp, setOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
-  const [devToken, setDevToken] = useState<string | null>(null);
+  const [infoMessage, setInfoMessage] = useState('');
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
 
-  const handleRequestToken = async (e: React.FormEvent) => {
+  const handleRequestOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setFieldErrors({});
     setLoading(true);
     try {
-      const res = await apiFetch<{ message: string; devResetToken?: string }>(
-        '/auth/forgot-password',
-        {
-          method: 'POST',
-          body: JSON.stringify({ email: email.trim() }),
-        }
-      );
-      if (res.devResetToken) {
-        setDevToken(res.devResetToken);
-        setToken(res.devResetToken);
-      }
-      showToast(res.message, 'info');
+      await apiFetch<null>('/auth/forgot-password', {
+        method: 'POST',
+        body: { email: email.trim() },
+      });
+      setInfoMessage('If an active account uses this email, a 6-digit OTP is on its way.');
       setStep('reset');
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to request reset');
+      if (err instanceof ApiError && err.errors) setFieldErrors(err.errors);
+      setError(err instanceof Error ? err.message : 'Failed to request OTP');
     } finally {
       setLoading(false);
     }
@@ -45,23 +41,21 @@ export const ForgotPasswordPage: React.FC = () => {
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (newPassword.length < 6) {
-      setError('New password must be at least 6 characters.');
-      return;
-    }
+    setFieldErrors({});
     setLoading(true);
     try {
-      const res = await apiFetch<{ message: string }>('/auth/reset-password', {
+      await apiFetch<null>('/auth/reset-password', {
         method: 'POST',
-        body: JSON.stringify({
+        body: {
           email: email.trim(),
-          token: token.trim(),
+          otp: otp.trim(),
           newPassword,
-        }),
+        },
       });
-      showToast(res.message);
+      showToast('Password changed. Please log in.');
       navigate('/login');
     } catch (err: unknown) {
+      if (err instanceof ApiError && err.errors) setFieldErrors(err.errors);
       setError(err instanceof Error ? err.message : 'Failed to reset password');
     } finally {
       setLoading(false);
@@ -72,7 +66,7 @@ export const ForgotPasswordPage: React.FC = () => {
     <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4 py-10">
       <div className="w-full max-w-md space-y-6">
         <div className="text-center">
-          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm">
             <Layers className="w-5 h-5" />
           </div>
           <h1 className="mt-4 text-2xl font-bold tracking-tight text-slate-900">
@@ -80,8 +74,8 @@ export const ForgotPasswordPage: React.FC = () => {
           </h1>
           <p className="mt-1 text-sm text-slate-500">
             {step === 'request'
-              ? 'Enter your email to generate a password reset token'
-              : 'Enter the reset token and choose a new password'}
+              ? 'Enter your account email to receive a 6-digit OTP'
+              : 'Enter the 6-digit OTP from your email and choose a new password'}
           </p>
         </div>
 
@@ -92,8 +86,14 @@ export const ForgotPasswordPage: React.FC = () => {
             </div>
           )}
 
+          {infoMessage && step === 'reset' && (
+            <div className="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">
+              {infoMessage}
+            </div>
+          )}
+
           {step === 'request' ? (
-            <form onSubmit={handleRequestToken} className="space-y-4">
+            <form onSubmit={handleRequestOtp} className="space-y-4">
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
                   Account Email
@@ -103,34 +103,35 @@ export const ForgotPasswordPage: React.FC = () => {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@company.com"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
                   required
                 />
+                {fieldErrors.email && (
+                  <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.email}</p>
+                )}
               </div>
-              <Button type="submit" loading={loading} className="w-full">
-                Send reset token
+              <Button type="submit" loading={loading} className="w-full bg-blue-600 hover:bg-blue-700">
+                Send OTP
               </Button>
             </form>
           ) : (
             <form onSubmit={handleResetPassword} className="space-y-4">
-              {devToken && (
-                <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-800">
-                  <span className="font-semibold">Local Dev Mode:</span> Reset token auto-filled (
-                  <code className="font-mono">{devToken}</code>).
-                </div>
-              )}
-
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Reset Token
+                  6-Digit OTP
                 </label>
                 <input
                   type="text"
-                  value={token}
-                  onChange={(e) => setToken(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value)}
+                  placeholder="e.g. 482913"
+                  maxLength={6}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono focus:border-blue-500 focus:outline-none"
                   required
                 />
+                {fieldErrors.otp && (
+                  <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.otp}</p>
+                )}
               </div>
 
               <div>
@@ -141,13 +142,16 @@ export const ForgotPasswordPage: React.FC = () => {
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="At least 6 characters"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  placeholder="8 to 72 chars, letter + number"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
                   required
                 />
+                {fieldErrors.newPassword && (
+                  <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.newPassword}</p>
+                )}
               </div>
 
-              <Button type="submit" loading={loading} className="w-full">
+              <Button type="submit" loading={loading} className="w-full bg-blue-600 hover:bg-blue-700">
                 Update password
               </Button>
             </form>

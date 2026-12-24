@@ -4,7 +4,6 @@ import { ToastProvider } from './context/ToastContext';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { AppLayout } from './components/layout/AppLayout';
 import { LoginPage } from './pages/LoginPage';
-import { RegisterPage } from './pages/RegisterPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { UsersPage } from './pages/UsersPage';
@@ -14,10 +13,11 @@ import { ProjectsPage } from './pages/ProjectsPage';
 import { ProjectDetailPage } from './pages/ProjectDetailPage';
 import { TasksPage } from './pages/TasksPage';
 import { AttendanceDashboardPage } from './pages/AttendanceDashboardPage';
-import { EmployeeAttendanceProfilePage } from './pages/EmployeeAttendanceProfilePage';
 import { LeavesPage } from './pages/LeavesPage';
-import { ShiftsHolidaysPage } from './pages/ShiftsHolidaysPage';
-import { AttendanceReportsPage } from './pages/AttendanceReportsPage';
+import { LeaveSettingsPage } from './pages/LeaveSettingsPage';
+import { DepartmentsPage } from './pages/DepartmentsPage';
+import { ProfileSecurityPage } from './pages/ProfileSecurityPage';
+import { HierarchyBridgePage } from './pages/HierarchyBridgePage';
 
 export function App() {
   return (
@@ -25,12 +25,9 @@ export function App() {
       <AuthProvider>
         <BrowserRouter>
           <Routes>
-            {/* Public Auth Routes */}
             <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
-            {/* Protected Application Shell */}
             <Route
               element={
                 <ProtectedRoute>
@@ -39,18 +36,12 @@ export function App() {
               }
             >
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
-              <Route
-                path="/dashboard"
-                element={
-                  <ProtectedRoute module="dashboard" action="view">
-                    <DashboardPage />
-                  </ProtectedRoute>
-                }
-              />
+              <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/hierarchy" element={<HierarchyBridgePage />} />
               <Route
                 path="/projects"
                 element={
-                  <ProtectedRoute module="projects" action="view">
+                  <ProtectedRoute permission="PROJECT_VIEW">
                     <ProjectsPage />
                   </ProtectedRoute>
                 }
@@ -58,7 +49,7 @@ export function App() {
               <Route
                 path="/projects/:id"
                 element={
-                  <ProtectedRoute module="projects" action="view">
+                  <ProtectedRoute permission="PROJECT_VIEW">
                     <ProjectDetailPage />
                   </ProtectedRoute>
                 }
@@ -66,15 +57,34 @@ export function App() {
               <Route
                 path="/tasks"
                 element={
-                  <ProtectedRoute module="tasks" action="view">
+                  <ProtectedRoute permission="TASK_VIEW">
                     <TasksPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route path="/attendance" element={<AttendanceDashboardPage />} />
+              <Route path="/leaves" element={<LeavesPage />} />
+              <Route path="/profile" element={<ProfileSecurityPage />} />
+              <Route
+                path="/leave-settings"
+                element={
+                  <ProtectedRoute permission="LEAVE_POLICY_MANAGE">
+                    <LeaveSettingsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/departments"
+                element={
+                  <ProtectedRoute permission="DEPARTMENT_MANAGE">
+                    <DepartmentsPage />
                   </ProtectedRoute>
                 }
               />
               <Route
                 path="/users"
                 element={
-                  <ProtectedRoute module="users" action="view">
+                  <ProtectedRoute permissions={['USER_VIEW', 'USER_CREATE']}>
                     <UsersPage />
                   </ProtectedRoute>
                 }
@@ -82,7 +92,7 @@ export function App() {
               <Route
                 path="/roles"
                 element={
-                  <ProtectedRoute module="roles" action="view">
+                  <ProtectedRoute permissions={['ROLE_VIEW', 'ROLE_CREATE']}>
                     <RolesPage />
                   </ProtectedRoute>
                 }
@@ -90,48 +100,8 @@ export function App() {
               <Route
                 path="/permissions"
                 element={
-                  <ProtectedRoute module="permissions" action="view">
+                  <ProtectedRoute permission="ROLE_VIEW">
                     <PermissionsPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/attendance"
-                element={
-                  <ProtectedRoute module="attendance" action="view">
-                    <AttendanceDashboardPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/employees/:id/attendance"
-                element={
-                  <ProtectedRoute module="attendance" action="view">
-                    <EmployeeAttendanceProfilePage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/leaves"
-                element={
-                  <ProtectedRoute module="leaves" action="view">
-                    <LeavesPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/shifts"
-                element={
-                  <ProtectedRoute module="attendance" action="assign">
-                    <ShiftsHolidaysPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/reports"
-                element={
-                  <ProtectedRoute module="attendance" action="view">
-                    <AttendanceReportsPage />
                   </ProtectedRoute>
                 }
               />

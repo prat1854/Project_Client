@@ -1,50 +1,226 @@
-const TOKEN_KEY = 'pms_auth_token';
+import type { AuthMe } from '../types';
 
-export function getStoredToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
+export const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || '/api/v1';
+
+const NO_REFRESH = [
+  '/auth/login',
+  '/auth/refresh',
+  '/auth/logout',
+  '/auth/forgot-password',
+  '/auth/reset-password',
+];
+
+let refreshing: Promise<void> | null = null;
+
+export function getAccessToken(): string | null {
+  return localStorage.getItem('accessToken');
 }
 
-export function setStoredToken(token: string | null): void {
-  if (token) {
-    localStorage.setItem(TOKEN_KEY, token);
-  } else {
-    localStorage.removeItem(TOKEN_KEY);
-  }
+export function getRefreshToken(): string | null {
+  return localStorage.getItem('refreshToken');
+}
+
+export function saveTokens(t: { accessToken: string; refreshToken: string }): void {
+  localStorage.setItem('accessToken', t.accessToken);
+  localStorage.setItem('refreshToken', t.refreshToken);
+}
+
+export function clearTokens(): void {
+  localStorage.removeItem('accessToken');
+  localStorage.removeItem('refreshToken');
 }
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  errors: Record<string, string> | null;
+  requestId?: string;
+
+  constructor(
+    message: string,
+    status: number,
+    errors: Record<string, string> | null = null,
+    requestId?: string
+  ) {
     super(message);
     this.status = status;
+    this.errors = errors;
+    this.requestId = requestId;
   }
+}
+
+async function send(path: string, method: string, body?: unknown): Promise<Response> {
+  const token = getAccessToken();
+  const headers: Record<string, string> = {};
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (token && !NO_REFRESH.includes(path)) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  return fetch(`${API_BASE_URL}${path}`, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(30000),
+  });
+}
+
+async function read<T>(res: Response): Promise<T> {
+  const json = await res.json().catch(() => ({
+    success: false,
+    message: `Request failed (${res.status})`,
+    data: null,
+    errors: null,
+  }));
+
+  if (json && json.success) {
+    return json.data as T;
+  }
+
+  throw new ApiError(
+    json?.message || `Request failed (${res.status})`,
+    res.status,
+    json?.errors || null,
+    json?.requestId
+  );
+}
+
+async function refreshTokens(): Promise<void> {
+  const refreshToken = getRefreshToken();
+  if (!refreshToken) {
+    throw new ApiError('No refresh token', 401);
+  }
+  const tokens = await read<{ accessToken: string; refreshToken: string }>(
+    await send('/auth/refresh', 'POST', { refreshToken })
+  );
+  saveTokens(tokens);
 }
 
 export async function apiFetch<T>(
   path: string,
-  options: RequestInit = {}
+  options: { method?: string; body?: unknown } = {}
 ): Promise<T> {
-  const token = getStoredToken();
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...(options.headers as Record<string, string> | undefined),
-  };
+  const method = options.method || 'GET';
+  let res = await send(path, method, options.body);
 
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
+  if (res.status === 401 && !NO_REFRESH.includes(path) && getRefreshToken()) {
+    refreshing ??= refreshTokens().finally(() => {
+      refreshing = null;
+    });
+
+    try {
+      await refreshing;
+    } catch (e) {
+      if (e instanceof ApiError && e.status) {
+        clearTokens();
+      }
+      throw e;
+    }
+
+    res = await send(path, method, options.body);
   }
 
-  const response = await fetch(`/api${path}`, {
-    ...options,
-    headers,
+  return read<T>(res);
+}
+
+export async function loginApi(username: string, password: string): Promise<AuthMe> {
+  const tokens = await apiFetch<{ accessToken: string; refreshToken: string }>('/auth/login', {
+    method: 'POST',
+    body: { username, password },
   });
+  saveTokens(tokens);
+  return apiFetch<AuthMe>('/auth/me');
+}
 
-  const data = await response.json().catch(() => ({}));
-
-  if (!response.ok) {
-    const message = (data && data.error) || `Request failed (${response.status})`;
-    throw new ApiError(message, response.status);
+export async function logoutApi(): Promise<void> {
+  const refreshToken = getRefreshToken();
+  clearTokens();
+  if (refreshToken) {
+    await apiFetch('/auth/logout', {
+      method: 'POST',
+      body: { refreshToken },
+    }).catch(() => {});
   }
+}
 
-  return data as T;
+export interface LiveEvent {
+  type: 'ready' | 'change';
+  resource?: string;
+  id?: number | null;
+  projectId?: number | null;
+}
+
+export function subscribeLive(onEvent: (event: LiveEvent) => void): () => void {
+  const stop = new AbortController();
+
+  (async () => {
+    while (!stop.signal.aborted) {
+      let wait = 1000;
+      try {
+        const token = getAccessToken();
+        if (!token) return;
+
+        const res = await fetch(`${API_BASE_URL}/live`, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: stop.signal,
+        });
+
+        if (res.ok && res.body) {
+          await readEvents(res.body, onEvent);
+        } else if (res.status === 401) {
+          await apiFetch('/auth/me');
+        } else if (res.status === 404 || res.status === 501) {
+          // Endpoint not deployed yet; stop spamming
+          return;
+        } else {
+          wait = 30000;
+        }
+      } catch (e: unknown) {
+        if (stop.signal.aborted) return;
+        if (e instanceof ApiError && e.status === 401) return;
+        wait = 5000;
+      }
+      await new Promise((r) => setTimeout(r, wait));
+    }
+  })();
+
+  return () => stop.abort();
+}
+
+async function readEvents(
+  body: ReadableStream<Uint8Array>,
+  onEvent: (event: LiveEvent) => void
+): Promise<void> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  for (;;) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const silence = new Promise<{ done: true; value?: undefined }>((r) => {
+      timer = setTimeout(() => r({ done: true }), 60000);
+    });
+    const result = await Promise.race([reader.read(), silence]);
+    if (timer) clearTimeout(timer);
+    if (result.done) {
+      reader.cancel().catch(() => {});
+      return;
+    }
+    const chunk = decoder.decode(result.value, { stream: true });
+    const parts = (text + chunk).split('\n\n');
+    text = parts.pop() || '';
+    for (const part of parts) {
+      const typeMatch = /^event:(.*)$/m.exec(part);
+      const dataMatch = /^data:(.*)$/m.exec(part);
+      if (typeMatch && dataMatch) {
+        try {
+          const payload = JSON.parse(dataMatch[1]);
+          onEvent({ ...payload, type: typeMatch[1].trim() as LiveEvent['type'] });
+        } catch {
+          // ignore malformed SSE chunk
+        }
+      }
+    }
+  }
 }

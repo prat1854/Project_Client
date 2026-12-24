@@ -1,307 +1,337 @@
-export interface RoleSummary {
-  id: string;
-  name: string;
-  level: number;
-  isActive: boolean;
-  description?: string | null;
-  isSystem?: boolean;
-  _count?: {
-    users: number;
-    permissions: number;
-  };
+export interface PageResult<T> {
+  items: T[];
+  page: number;
+  size: number;
+  totalItems: number;
+  totalPages: number;
 }
 
-export interface User {
-  id: string;
+export interface UserBrief {
+  id: number;
+  fullName: string;
+  username: string;
+}
+
+export interface Department {
+  id: number;
   name: string;
-  email: string;
-  jobTitle: string | null;
-  avatarColor: string;
-  isActive: boolean;
-  roleId: string;
-  role: RoleSummary;
-  permissions?: string[];
+  active: boolean;
   createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface Role {
+  id: number;
+  name: string;
+  description: string | null;
+  level: number;
+  active: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface Permission {
-  id: string;
+  id: number;
+  code: string;
   module: string;
-  action: string;
-  description?: string | null;
+  description: string;
 }
 
-export interface RoleWithPermissions {
-  id: string;
-  name: string;
-  description: string | null;
-  level: number;
-  isActive: boolean;
-  isSystem: boolean;
-  userCount: number;
-  permissionIds: string[];
-}
-
-export type ProjectStatus = 'PLANNING' | 'ACTIVE' | 'ON_HOLD' | 'COMPLETED';
-
-export interface ProjectMemberUser {
-  id: string;
-  name: string;
+export interface AuthMe {
+  id: number;
+  fullName: string;
+  username: string;
   email: string;
-  avatarColor: string;
-  jobTitle?: string | null;
-  role?: { name: string };
+  role: string;
+  level: number;
+  department: { id: number; name: string } | null;
+  manager: UserBrief | null;
+  permissions: string[];
 }
+
+export interface ShiftItem {
+  id: number;
+  name: string;
+  startTime: string;
+  endTime: string;
+  active: boolean;
+}
+
+export interface UserItem {
+  id: number;
+  fullName: string;
+  username: string;
+  email: string;
+  role: { id: number; name: string; level: number };
+  department: { id: number; name: string } | null;
+  manager: UserBrief | null;
+  shift?: { id: number; name: string; startTime: string; endTime: string } | null;
+  joiningDate: string | null;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ProjectStatus = 'PLANNED' | 'ACTIVE' | 'ON_HOLD' | 'COMPLETED';
+export type ProjectRole = 'OWNER' | 'LEAD' | 'MEMBER' | 'VIEWER';
 
 export interface Project {
-  id: string;
+  id: number;
   name: string;
-  key: string;
   description: string | null;
-  status: ProjectStatus;
-  isArchived: boolean;
+  owner: UserBrief;
   startDate: string | null;
   endDate: string | null;
-  ownerId: string;
-  owner: {
-    id: string;
-    name: string;
-    email?: string;
-    avatarColor: string;
-    jobTitle?: string | null;
-  };
-  members: ProjectMemberUser[];
+  status: ProjectStatus;
+  archived: boolean;
+  myRole?: ProjectRole | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProjectMember {
+  userId: number;
+  fullName: string;
+  username: string;
+  role: string;
+  projectRole: ProjectRole;
+  active: boolean;
+  addedAt: string;
+}
+
+export interface Milestone {
+  id: number;
+  projectId: number;
+  name: string;
+  description: string | null;
+  dueDate: string | null;
+  completed: boolean;
+  completedAt: string | null;
+  overdue: boolean;
   totalTasks: number;
-  completedTasks: number;
-  progress: number;
-  tasks?: Task[];
+  doneTasks: number;
   createdAt: string;
   updatedAt: string;
 }
 
 export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'DONE';
-export type TaskPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
-
-export interface TaskComment {
-  id: string;
-  content: string;
-  taskId: string;
-  authorId: string;
-  author: {
-    id: string;
-    name: string;
-    avatarColor: string;
-    role?: { name: string };
-  };
-  createdAt: string;
-}
+export type TaskPriority = 'LOW' | 'MEDIUM' | 'HIGH';
 
 export interface Task {
-  id: string;
+  id: number;
+  project: { id: number; name: string };
   title: string;
   description: string | null;
   status: TaskStatus;
   priority: TaskPriority;
-  progress: number;
+  assignee: UserBrief | null;
+  createdBy: UserBrief;
   dueDate: string | null;
-  projectId: string;
-  project?: {
-    id: string;
-    name: string;
-    key: string;
-    isArchived: boolean;
-  };
-  assigneeId: string | null;
-  assignee?: {
-    id: string;
-    name: string;
-    email?: string;
-    avatarColor: string;
-    jobTitle?: string | null;
-  } | null;
-  creatorId: string;
-  creator?: {
-    id: string;
-    name: string;
-    avatarColor?: string;
-  };
-  comments?: TaskComment[];
-  _count?: {
-    comments: number;
-  };
   createdAt: string;
   updatedAt: string;
 }
 
-export interface ActivityLog {
-  id: string;
-  action: string;
-  module: string;
-  targetId: string | null;
-  details: string;
-  actorId: string;
-  actor: {
-    id: string;
-    name: string;
-    avatarColor: string;
-    role: { name: string };
-  };
+export interface TaskComment {
+  id: number;
+  text: string;
+  author: UserBrief;
   createdAt: string;
+}
+
+export interface ActivityChange {
+  field: string;
+  from: string | null;
+  to: string | null;
+}
+
+export interface ActivityEntry {
+  id: number;
+  type: string;
+  actor: UserBrief;
+  task: { id: number; title: string } | null;
+  changes: ActivityChange[];
+  createdAt: string;
+}
+
+export interface ProjectSummary {
+  id: number;
+  name: string;
+  status: ProjectStatus;
+  endDate: string | null;
+  archived: boolean;
+  progressPercent: number;
+  tasks: {
+    total: number;
+    open: number;
+    overdue: number;
+    dueSoon: number;
+    byStatus: Record<TaskStatus, number>;
+  };
+  workload: Array<{
+    assignee: UserBrief | null;
+    total: number;
+    open: number;
+    overdue: number;
+  }>;
 }
 
 export interface DashboardData {
-  stats: {
-    totalUsers: number;
-    activeUsers: number;
-    totalProjects: number;
-    activeProjects: number;
-    totalTasks: number;
-    pendingTasks: number;
-    completedTasks: number;
-  };
-  tasksByStatus: Record<TaskStatus, number>;
-  recentActivities: ActivityLog[];
-  projectsOverview: Array<{
-    id: string;
-    name: string;
-    key: string;
-    status: ProjectStatus;
-    owner: { id: string; name: string; avatarColor: string };
-    memberCount: number;
-    totalTasks: number;
-    completedTasks: number;
-    progress: number;
-  }>;
+  projects: {
+    total: number;
+    byStatus: Record<ProjectStatus, number>;
+  } | null;
+  tasks: {
+    total: number;
+    open: number;
+    overdue: number;
+    dueSoon: number;
+    byStatus: Record<TaskStatus, number>;
+  } | null;
+  myTasks: {
+    total: number;
+    open: number;
+    overdue: number;
+    dueSoon: number;
+    byStatus: Record<TaskStatus, number>;
+  } | null;
 }
 
-export interface Shift {
-  id: string;
-  name: string;
-  startTime: string;
-  endTime: string;
-  graceMinutes: number;
-  weeklyOffs: string;
-  isActive: boolean;
-  _count?: { users: number };
-}
-
-export interface Holiday {
-  id: string;
-  name: string;
-  date: string;
-  type: 'COMPANY' | 'PUBLIC';
-  description?: string | null;
+export interface AppNotification {
+  id: number;
+  type: string;
+  actor: UserBrief;
+  task: { id: number; title: string } | null;
+  project: { id: number; name: string } | null;
+  leave: {
+    id: number;
+    leaveType: string;
+    startDate: string;
+    endDate: string;
+    status: string;
+  } | null;
+  read: boolean;
+  createdAt: string;
 }
 
 export interface AttendanceRecord {
-  id: string;
-  userId: string;
+  id: number;
+  user: UserBrief;
   date: string;
-  checkIn: string | null;
-  checkOut: string | null;
-  breakStart: string | null;
-  breakMinutes: number;
-  workingMinutes: number;
-  lateMinutes: number;
-  earlyDepartureMinutes: number;
-  status: 'PRESENT' | 'ABSENT' | 'HALF_DAY' | 'LEAVE' | 'WEEKLY_OFF' | 'HOLIDAY' | 'WFH' | 'LATE';
-  workMode: 'OFFICE' | 'WFH';
-  notes: string | null;
-  auditLogs?: Array<{
-    id: string;
-    action: string;
-    previousData: string;
-    newData: string;
-    reason: string;
-    createdAt: string;
-    actor: { id: string; name: string };
+  checkInAt: string | null;
+  checkOutAt: string | null;
+  workedMinutes: number | null;
+  correctedBy: UserBrief | null;
+}
+
+export interface AttendanceMyMonth {
+  month: string;
+  daysPresent: number;
+  workedMinutes: number;
+  days: AttendanceRecord[];
+}
+
+export interface AttendanceCalendarResponse {
+  month: string;
+  user: UserBrief;
+  totals: {
+    PRESENT: number;
+    HALF_DAY: number;
+    LEAVE: number;
+    HOLIDAY: number;
+    WEEKEND: number;
+    ABSENT: number;
+  };
+  days: Array<{
+    date: string;
+    status: 'PRESENT' | 'HALF_DAY' | 'LEAVE' | 'HOLIDAY' | 'WEEKEND' | 'ABSENT' | null;
+    holiday: { id: number; name: string } | null;
+    leave: Array<{ id: number; leaveType: string; halfDay: string | null }>;
+    checkInAt: string | null;
+    checkOutAt: string | null;
   }>;
 }
 
-export interface AttendanceCalendarDay {
+export interface LeaveType {
+  id: number;
+  name: string;
+  paid: boolean;
+  daysPerYear: number | null;
+  backdateDays: number;
+  active: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface DepartmentLeaveLimit {
+  leaveType: { id: number; name: string; paid: boolean };
+  allowed: boolean;
+  daysPerYear: number | null;
+  isDefault: boolean;
+}
+
+export interface Holiday {
+  id: number;
   date: string;
-  day: number;
-  dayOfWeek: number;
-  status: string;
-  holidayName?: string;
-  record: AttendanceRecord | null;
+  name: string;
 }
 
-export interface AttendanceDashboardData {
-  month: string;
-  employee: {
-    id: string;
-    name: string;
-    email: string;
-    employeeCode: string | null;
-    department: string | null;
-    jobTitle: string | null;
-    joiningDate: string | null;
-    leaveBalance: number;
-    manager: { id: string; name: string; email: string } | null;
-    shift: Shift | null;
-  };
-  summary: {
-    present: number;
-    absent: number;
-    halfDay: number;
-    leave: number;
-    wfh: number;
-    late: number;
-    weeklyOff: number;
-    holiday: number;
-    totalWorkingMinutes: number;
-    lateArrivals: number;
-    earlyDepartures: number;
-    workingDaysElapsed: number;
-    attendancePercentage: number;
-  };
-  calendar: AttendanceCalendarDay[];
-  upcomingHolidays: Holiday[];
+export interface LeaveBalance {
+  leaveType: { id: number; name: string; paid: boolean };
+  year: number;
+  allowed: boolean;
+  entitled: number | null;
+  adjusted: number;
+  used: number;
+  pending: number;
+  remaining: number | null;
 }
 
-export interface AttendanceCorrection {
-  id: string;
-  userId: string;
-  date: string;
-  requestedCheckIn: string | null;
-  requestedCheckOut: string | null;
-  requestedStatus: string | null;
-  reason: string;
-  status: 'PENDING' | 'APPROVED' | 'REJECTED';
-  reviewNotes: string | null;
-  reviewedAt: string | null;
-  createdAt: string;
-  user: {
-    id: string;
-    name: string;
-    email?: string;
-    employeeCode?: string | null;
-    department?: string | null;
-  };
-  reviewer?: { id: string; name: string } | null;
+export interface LeavePreview {
+  days: number;
+  skipped: Array<{ date: string; reason: string }>;
+  balances: Array<{ year: number; days: number; before: number | null; after: number | null }>;
 }
 
-export interface LeaveRequest {
-  id: string;
-  userId: string;
-  leaveType: 'CASUAL' | 'SICK' | 'EARNED' | 'UNPAID';
+export interface LeaveRequestItem {
+  id: number;
+  user: UserBrief;
+  leaveType: { id: number; name: string; paid: boolean };
   startDate: string;
   endDate: string;
+  halfDay: 'FIRST_HALF' | 'SECOND_HALF' | null;
   days: number;
   reason: string;
-  status: 'PENDING' | 'APPROVED' | 'REJECTED';
-  reviewNotes: string | null;
-  reviewedAt: string | null;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
+  decidedBy: UserBrief | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  cancelledBy: UserBrief | null;
+  cancelledAt: string | null;
   createdAt: string;
-  user: {
-    id: string;
-    name: string;
-    email?: string;
-    employeeCode?: string | null;
-    department?: string | null;
-    leaveBalance?: number;
-  };
-  reviewer?: { id: string; name: string } | null;
 }
 
+export interface LeaveDetailResponse {
+  leave: LeaveRequestItem;
+  canDecide: boolean;
+  colleaguesAway: Array<{
+    user: UserBrief;
+    startDate: string;
+    endDate: string;
+    halfDay: string | null;
+    status: string;
+  }>;
+  tasksDue: Array<{
+    id: number;
+    title: string;
+    dueDate: string;
+    status: TaskStatus;
+  }>;
+}
+
+export interface LeaveCalendarEntry {
+  user: UserBrief;
+  startDate: string;
+  endDate: string;
+  halfDay: string | null;
+  status: string;
+}

@@ -1,38 +1,45 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { apiFetch, getStoredToken, setStoredToken } from '../lib/api';
-import type { User } from '../types';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import {
+  apiFetch,
+  clearTokens,
+  getAccessToken,
+  loginApi,
+  logoutApi,
+  subscribeLive,
+} from '../lib/api';
+import type { LiveEvent } from '../lib/api';
+import type { AuthMe } from '../types';
 
 interface AuthContextValue {
-  user: User | null;
+  user: AuthMe | null;
   loading: boolean;
-  allowSelfRegistration: boolean;
-  hasPermission: (module: string, action: string) => boolean;
-  hasAnyModulePermission: (module: string) => boolean;
-  login: (email: string, password: string) => Promise<void>;
-  register: (data: { name: string; email: string; password: string; jobTitle?: string }) => Promise<void>;
+  hasPermission: (code: string) => boolean;
+  login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  lastLiveEvent: LiveEvent | null;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<AuthMe | null>(null);
   const [loading, setLoading] = useState(true);
-  const [allowSelfRegistration, setAllowSelfRegistration] = useState(true);
+  const [lastLiveEvent, setLastLiveEvent] = useState<LiveEvent | null>(null);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const refreshUser = useCallback(async () => {
-    const token = getStoredToken();
+    const token = getAccessToken();
     if (!token) {
       setUser(null);
       setLoading(false);
       return;
     }
     try {
-      const res = await apiFetch<{ user: User }>('/auth/me');
-      setUser(res.user);
+      const me = await apiFetch<AuthMe>('/auth/me');
+      setUser(me);
     } catch {
-      setStoredToken(null);
+      clearTokens();
       setUser(null);
     } finally {
       setLoading(false);
@@ -40,55 +47,41 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   useEffect(() => {
-    apiFetch<{ allowSelfRegistration: boolean }>('/auth/config')
-      .then((res) => setAllowSelfRegistration(res.allowSelfRegistration))
-      .catch(() => {});
     refreshUser();
   }, [refreshUser]);
 
-  const login = async (email: string, password: string) => {
-    const res = await apiFetch<{ token: string; user: User }>('/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
+  useEffect(() => {
+    if (!user) return;
+    const stop = subscribeLive((ev) => {
+      if (ev.type === 'change' && (ev.resource === 'ROLE' || ev.resource === 'USER')) {
+        refreshUser();
+      }
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      debounceRef.current = setTimeout(() => {
+        setLastLiveEvent({ ...ev });
+      }, 300);
     });
-    setStoredToken(res.token);
-    setUser(res.user);
-  };
+    return () => {
+      stop();
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+  }, [user?.id, refreshUser]);
 
-  const register = async (data: { name: string; email: string; password: string; jobTitle?: string }) => {
-    const res = await apiFetch<{ token: string; user: User }>('/auth/register', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
-    setStoredToken(res.token);
-    setUser(res.user);
+  const login = async (username: string, password: string) => {
+    const me = await loginApi(username, password);
+    setUser(me);
   };
 
   const logout = async () => {
-    try {
-      if (getStoredToken()) {
-        await apiFetch('/auth/logout', { method: 'POST' });
-      }
-    } catch {
-      // ignore logout errors
-    } finally {
-      setStoredToken(null);
-      setUser(null);
-    }
+    await logoutApi();
+    setUser(null);
   };
 
   const hasPermission = useCallback(
-    (module: string, action: string) => {
-      if (!user || !user.permissions) return false;
-      return user.permissions.includes(`${module}:${action}`);
-    },
-    [user]
-  );
-
-  const hasAnyModulePermission = useCallback(
-    (module: string) => {
-      if (!user || !user.permissions) return false;
-      return user.permissions.some((p) => p.startsWith(`${module}:`));
+    (code: string) => {
+      if (!user) return false;
+      if (user.level === 1) return true;
+      return Boolean(user.permissions?.includes(code));
     },
     [user]
   );
@@ -98,13 +91,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         user,
         loading,
-        allowSelfRegistration,
         hasPermission,
-        hasAnyModulePermission,
         login,
-        register,
         logout,
         refreshUser,
+        lastLiveEvent,
       }}
     >
       {children}
