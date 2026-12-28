@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Search, CheckSquare, X } from 'lucide-react';
+import { Search, CheckSquare, X, LayoutGrid, List } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import type { PageResult, Task, TaskStatus } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -8,6 +8,8 @@ import { useToast } from '../context/ToastContext';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { EmptyState, PageLoader } from '../components/ui/Spinner';
+import { TaskKanbanBoard } from '../components/tasks/TaskKanbanBoard';
+import { TaskDetailDrawer } from '../components/tasks/TaskDetailDrawer';
 
 const STATUS_OPTIONS: TaskStatus[] = ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE'];
 
@@ -17,6 +19,8 @@ export const TasksPage: React.FC = () => {
   const [searchParams] = useSearchParams();
 
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [viewMode, setViewMode] = useState<'list' | 'board'>('list');
+  const [detailTask, setDetailTask] = useState<Task | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') || 'ALL');
@@ -72,6 +76,7 @@ export const TasksPage: React.FC = () => {
         body: { status },
       });
       setTasks((list) => list.map((t) => (t.id === taskId ? updated : t)));
+      if (detailTask?.id === taskId) setDetailTask(updated);
       showToast(`Status updated to ${status.replace('_', ' ')}`);
     } catch (err: unknown) {
       setTasks(prev);
@@ -97,12 +102,34 @@ export const TasksPage: React.FC = () => {
   }, [tasks, quickFilter]);
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold tracking-tight text-slate-900">My Assigned Tasks</h1>
-        <p className="text-sm text-slate-500">
-          Tasks assigned to you across active projects. Open a project to create tasks or comment.
-        </p>
+    <div className="space-y-5 animate-tab-enter">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">My Assigned Tasks</h1>
+          <p className="text-sm text-slate-500">
+            Tasks assigned to you across active projects. Click any task to open its detail drawer.
+          </p>
+        </div>
+        <div className="flex items-center rounded-lg border border-slate-200 bg-white p-0.5 w-fit">
+          <button
+            type="button"
+            onClick={() => setViewMode('list')}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium cursor-pointer ${
+              viewMode === 'list' ? 'bg-blue-600 text-white' : 'text-slate-600'
+            }`}
+          >
+            <List className="w-3.5 h-3.5" /> List
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('board')}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium cursor-pointer ${
+              viewMode === 'board' ? 'bg-blue-600 text-white' : 'text-slate-600'
+            }`}
+          >
+            <LayoutGrid className="w-3.5 h-3.5" /> Board
+          </button>
+        </div>
       </div>
 
       {/* Interactive Quick Filter Pills */}
@@ -224,6 +251,14 @@ export const TasksPage: React.FC = () => {
             )
           }
         />
+      ) : viewMode === 'board' ? (
+        <TaskKanbanBoard
+          tasks={visibleTasks}
+          canChangeStatus={() => canStatus}
+          onStatusChange={handleStatusChange}
+          onCardClick={setDetailTask}
+          showProjectName
+        />
       ) : (
         <div className="rounded-xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
@@ -239,9 +274,13 @@ export const TasksPage: React.FC = () => {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {visibleTasks.map((t) => (
-                  <tr key={t.id} className="hover:bg-slate-50/70">
+                  <tr
+                    key={t.id}
+                    onClick={() => setDetailTask(t)}
+                    className="hover:bg-slate-50/70 cursor-pointer"
+                  >
                     <td className="px-4 py-3 font-medium text-slate-900">{t.title}</td>
-                    <td className="px-4 py-3 text-xs">
+                    <td className="px-4 py-3 text-xs" onClick={(e) => e.stopPropagation()}>
                       <Link
                         to={`/projects/${t.project.id}`}
                         className="text-blue-600 hover:underline font-medium"
@@ -259,7 +298,7 @@ export const TasksPage: React.FC = () => {
                       </Badge>
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600">{t.dueDate || '—'}</td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                       {canStatus ? (
                         <select
                           value={t.status}
@@ -304,6 +343,14 @@ export const TasksPage: React.FC = () => {
           )}
         </div>
       )}
+
+      <TaskDetailDrawer
+        task={detailTask}
+        onClose={() => setDetailTask(null)}
+        canChangeStatus={canStatus}
+        mentionCandidates={detailTask?.assignee ? [detailTask.assignee] : []}
+        onStatusChange={handleStatusChange}
+      />
     </div>
   );
 };

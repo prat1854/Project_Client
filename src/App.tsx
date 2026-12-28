@@ -21,6 +21,7 @@ import { ProfileSecurityPage } from './pages/ProfileSecurityPage';
 import { HierarchyBridgePage } from './pages/HierarchyBridgePage';
 import { ShiftsPage } from './pages/ShiftsPage';
 import { NotificationPreferencesPage } from './pages/NotificationPreferencesPage';
+import { ChatPage } from './pages/ChatPage';
 
 export function App() {
   return (
@@ -84,6 +85,7 @@ export function App() {
                 }
               />
               <Route path="/leaves" element={<LeavesPage />} />
+              <Route path="/chat" element={<ChatPage />} />
               <Route path="/profile" element={<ProfileSecurityPage />} />
               <Route path="/notifications/preferences" element={<NotificationPreferencesPage />} />
               <Route

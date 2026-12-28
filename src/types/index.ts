@@ -133,6 +133,7 @@ export interface Task {
   assignee: UserBrief | null;
   createdBy: UserBrief;
   dueDate: string | null;
+  milestone?: { id: number; name: string } | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -402,4 +403,28 @@ export interface UserHandoverSummary {
   openTasks: Array<{ id: number; title: string; project?: { id: number; name: string }; status?: string }>;
   ownedProjects: Array<{ id: number; name: string; status?: string }>;
   directReports: Array<UserBrief>;
+}
+
+export type ChatType = 'DIRECT' | 'PROJECT';
+
+export interface ChatMessageItem {
+  id: number;
+  conversationId: number;
+  sender: UserBrief;
+  content: string | null;
+  edited: boolean;
+  deleted: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ChatConversationItem {
+  id: number;
+  type: ChatType;
+  otherUser: UserBrief | null;
+  project: { id: number; name: string; status: ProjectStatus } | null;
+  participantCount: number;
+  lastMessage: ChatMessageItem | null;
+  unreadCount: number;
+  updatedAt: string;
 }
