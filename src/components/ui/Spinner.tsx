@@ -1,5 +1,6 @@
 import React from 'react';
 import { Loader2 } from 'lucide-react';
+import { ShimmerPageSkeleton } from './Shimmer';
 
 export const PageLoader: React.FC<{ label?: string; variant?: 'cards' | 'table' | 'spinner' }> = ({
   label = 'Loading...',
@@ -14,47 +15,7 @@ export const PageLoader: React.FC<{ label?: string; variant?: 'cards' | 'table' 
     );
   }
 
-  return (
-    <div className="space-y-5" aria-label={label}>
-      <div className="flex items-center justify-between">
-        <div className="space-y-2">
-          <div className="h-6 w-48 rounded-lg bg-slate-200/80 animate-pulse" />
-          <div className="h-4 w-72 rounded-md bg-slate-200/60 animate-pulse" />
-        </div>
-        <div className="h-9 w-28 rounded-lg bg-slate-200/70 animate-pulse" />
-      </div>
-
-      {variant === 'cards' ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((i) => (
-            <div
-              key={i}
-              className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm space-y-3"
-            >
-              <div className="flex items-center justify-between">
-                <div className="h-3.5 w-24 rounded bg-slate-200/80 animate-pulse" />
-                <div className="h-7 w-7 rounded-lg bg-slate-200/70 animate-pulse" />
-              </div>
-              <div className="h-7 w-16 rounded bg-slate-200/90 animate-pulse" />
-              <div className="h-3 w-28 rounded bg-slate-100 animate-pulse" />
-            </div>
-          ))}
-        </div>
-      ) : null}
-
-      <div className="rounded-xl border border-slate-200/80 bg-white shadow-sm divide-y divide-slate-100">
-        {[1, 2, 3, 4, 5].map((row) => (
-          <div key={row} className="px-5 py-3.5 flex items-center justify-between gap-4">
-            <div className="space-y-1.5 flex-1">
-              <div className="h-4 w-1/3 rounded bg-slate-200/80 animate-pulse" />
-              <div className="h-3 w-1/4 rounded bg-slate-100 animate-pulse" />
-            </div>
-            <div className="h-6 w-20 rounded-full bg-slate-200/70 animate-pulse" />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+  return <ShimmerPageSkeleton variant={variant} />;
 };
 
 export const EmptyState: React.FC<{

@@ -232,6 +232,8 @@ export interface AttendanceRecord {
 export interface AttendanceMyMonth {
   month: string;
   daysPresent: number;
+  daysFromHome?: number;
+  daysLate?: number;
   workedMinutes: number;
   days: AttendanceRecord[];
 }

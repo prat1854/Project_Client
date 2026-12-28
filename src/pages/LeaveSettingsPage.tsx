@@ -8,6 +8,7 @@ import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { Modal } from '../components/ui/Modal';
 import { PageLoader } from '../components/ui/Spinner';
+import { ToggleSwitch } from '../components/ui/ToggleSwitch';
 
 export const LeaveSettingsPage: React.FC = () => {
   const { lastLiveEvent } = useAuth();
@@ -290,18 +291,19 @@ export const LeaveSettingsPage: React.FC = () => {
                   {lim.isDefault && <span className="ml-2 text-xs text-slate-400">(Default)</span>}
                 </div>
                 <div className="flex items-center gap-3">
-                  <label className="flex items-center gap-1.5 text-xs text-slate-600">
-                    <input
-                      type="checkbox"
+                  <div className="flex items-center gap-2 text-xs text-slate-600">
+                    <ToggleSwitch
                       checked={lim.allowed}
-                      onChange={(e) =>
+                      size="sm"
+                      label={`Allow ${lim.leaveType.name}`}
+                      onChange={(val) =>
                         setLimits((prev) =>
-                          prev.map((x, i) => (i === idx ? { ...x, allowed: e.target.checked } : x))
+                          prev.map((x, i) => (i === idx ? { ...x, allowed: val } : x))
                         )
                       }
                     />
-                    Allowed
-                  </label>
+                    <span>Allowed</span>
+                  </div>
                   <input
                     type="number"
                     step="0.5"
@@ -371,15 +373,15 @@ export const LeaveSettingsPage: React.FC = () => {
               />
             </div>
           </div>
-          <div className="flex gap-4 text-xs">
-            <label className="flex items-center gap-1.5">
-              <input type="checkbox" checked={tPaid} onChange={(e) => setTPaid(e.target.checked)} />
-              Paid Leave
-            </label>
-            <label className="flex items-center gap-1.5">
-              <input type="checkbox" checked={tActive} onChange={(e) => setTActive(e.target.checked)} />
-              Active
-            </label>
+          <div className="flex gap-5 text-xs">
+            <div className="flex items-center gap-2">
+              <ToggleSwitch checked={tPaid} onChange={setTPaid} size="sm" label="Paid Leave" />
+              <span>Paid Leave</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <ToggleSwitch checked={tActive} onChange={setTActive} size="sm" label="Active" />
+              <span>Active</span>
+            </div>
           </div>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => setTypeModal(false)}>

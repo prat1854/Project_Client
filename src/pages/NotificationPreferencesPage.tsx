@@ -5,6 +5,7 @@ import type { ChannelPreferenceItem, NotificationPreferencesResponse } from '../
 import { useToast } from '../context/ToastContext';
 import { Button } from '../components/ui/Button';
 import { PageLoader } from '../components/ui/Spinner';
+import { ToggleSwitch } from '../components/ui/ToggleSwitch';
 
 const TYPE_LABELS: Record<string, string> = {
   TASK_ASSIGNED: 'Task Assigned',
@@ -124,20 +125,24 @@ export const NotificationPreferencesPage: React.FC = () => {
                   <p className="text-[11px] font-mono text-slate-400">{p.type}</p>
                 </td>
                 <td className="px-4 py-3 text-center">
-                  <input
-                    type="checkbox"
-                    checked={p.inApp}
-                    onChange={() => toggle(p.type, 'inApp')}
-                    className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-                  />
+                  <div className="flex justify-center">
+                    <ToggleSwitch
+                      checked={p.inApp}
+                      onChange={() => toggle(p.type, 'inApp')}
+                      label={`${p.type} In-App`}
+                      size="sm"
+                    />
+                  </div>
                 </td>
                 <td className="px-4 py-3 text-center">
-                  <input
-                    type="checkbox"
-                    checked={p.email}
-                    onChange={() => toggle(p.type, 'email')}
-                    className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-                  />
+                  <div className="flex justify-center">
+                    <ToggleSwitch
+                      checked={p.email}
+                      onChange={() => toggle(p.type, 'email')}
+                      label={`${p.type} Email`}
+                      size="sm"
+                    />
+                  </div>
                 </td>
               </tr>
             ))}

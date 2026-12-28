@@ -34,6 +34,8 @@ export const DashboardPage: React.FC = () => {
   const [data, setData] = useState<DashboardData | null>(null);
   const [myTasks, setMyTasks] = useState<Task[]>([]);
   const [todayAtt, setTodayAtt] = useState<AttendanceRecord | null>(null);
+  const [workMode, setWorkMode] = useState<'OFFICE' | 'HOME'>('OFFICE');
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [punching, setPunching] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -65,6 +67,12 @@ export const DashboardPage: React.FC = () => {
   }, [load]);
 
   useEffect(() => {
+    if (!todayAtt?.checkInAt || todayAtt.checkOutAt) return;
+    const t = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [todayAtt?.checkInAt, todayAtt?.checkOutAt]);
+
+  useEffect(() => {
     if (
       lastLiveEvent &&
       (lastLiveEvent.type === 'ready' ||
@@ -80,8 +88,8 @@ export const DashboardPage: React.FC = () => {
     setPunching(true);
     try {
       if (action === 'in') {
-        await apiFetch('/attendance/check-in', { method: 'POST', body: { workMode: 'OFFICE' } });
-        showToast('Checked in for today');
+        await apiFetch('/attendance/check-in', { method: 'POST', body: { workMode } });
+        showToast(`Checked in (${workMode === 'HOME' ? 'Work From Home' : 'Office'})`);
       } else {
         await apiFetch('/attendance/check-out', { method: 'POST' });
         showToast('Checked out for today');
@@ -124,12 +132,20 @@ export const DashboardPage: React.FC = () => {
   const doneTasks = data.tasks?.byStatus.DONE ?? 0;
   const completionPct = totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : 0;
 
+  const formatElapsed = (startIso: string) => {
+    const secs = Math.max(0, Math.floor((nowMs - new Date(startIso).getTime()) / 1000));
+    const h = String(Math.floor(secs / 3600)).padStart(2, '0');
+    const m = String(Math.floor((secs % 3600) / 60)).padStart(2, '0');
+    const s = String(secs % 60).padStart(2, '0');
+    return `${h}:${m}:${s}`;
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 animate-tab-enter">
       {/* Header & Quick Shortcuts */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
             Welcome back, {user?.fullName.split(' ')[0]}
           </h1>
           <p className="text-sm text-slate-500">
@@ -256,20 +272,49 @@ export const DashboardPage: React.FC = () => {
         <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm flex flex-col justify-between gap-4">
           <div>
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">Today&apos;s Shift</h2>
+              <h2 className="text-sm font-semibold text-slate-900">Today&apos;s Shift &amp; Live Timer</h2>
               <Link to="/attendance" className="text-xs font-medium text-blue-600 hover:underline">
                 Attendance →
               </Link>
             </div>
-            <p className="text-xs text-slate-500 mt-1">
-              {!todayAtt
-                ? 'You have not checked in yet today.'
-                : !todayAtt.checkOutAt
-                ? `Checked in at ${new Date(todayAtt.checkInAt!).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-                : `Completed · ${todayAtt.workedMinutes !== null ? `${(todayAtt.workedMinutes / 60).toFixed(1)}h worked` : ''}`}
-            </p>
+            {todayAtt?.checkInAt && !todayAtt.checkOutAt ? (
+              <div className="mt-2 flex items-baseline justify-between">
+                <span className="text-2xl font-bold font-mono tabular-nums text-emerald-600">
+                  {formatElapsed(todayAtt.checkInAt)}
+                </span>
+                <Badge variant="emerald">Checked In</Badge>
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500 mt-1.5">
+                {!todayAtt
+                  ? 'You have not checked in yet today.'
+                  : `Completed · ${todayAtt.workedMinutes !== null ? `${(todayAtt.workedMinutes / 60).toFixed(1)}h worked` : ''}`}
+              </p>
+            )}
           </div>
-          <div>
+          <div className="space-y-2.5">
+            {!todayAtt && (
+              <div className="grid grid-cols-2 rounded-lg bg-slate-100 p-0.5 text-xs font-medium">
+                <button
+                  type="button"
+                  onClick={() => setWorkMode('OFFICE')}
+                  className={`rounded-md py-1 transition-colors cursor-pointer ${
+                    workMode === 'OFFICE' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+                  }`}
+                >
+                  Office
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWorkMode('HOME')}
+                  className={`rounded-md py-1 transition-colors cursor-pointer ${
+                    workMode === 'HOME' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+                  }`}
+                >
+                  Work From Home
+                </button>
+              </div>
+            )}
             {!todayAtt ? (
               <Button
                 onClick={() => handleQuickPunch('in')}
@@ -332,27 +377,23 @@ export const DashboardPage: React.FC = () => {
           </div>
 
           {data.tasks && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs pt-1">
-              <div className="flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
-                <span className="text-slate-600">To Do:</span>
-                <span className="font-semibold text-slate-900 tabular-nums">{data.tasks.byStatus.TODO}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-full bg-blue-500" />
-                <span className="text-slate-600">In Progress:</span>
-                <span className="font-semibold text-slate-900 tabular-nums">{data.tasks.byStatus.IN_PROGRESS}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-full bg-indigo-500" />
-                <span className="text-slate-600">In Review:</span>
-                <span className="font-semibold text-slate-900 tabular-nums">{data.tasks.byStatus.IN_REVIEW}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
-                <span className="text-slate-600">Done:</span>
-                <span className="font-semibold text-slate-900 tabular-nums">{data.tasks.byStatus.DONE}</span>
-              </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs pt-1">
+              {[
+                { status: 'TODO', label: 'To Do', dot: 'bg-slate-400', count: data.tasks.byStatus.TODO },
+                { status: 'IN_PROGRESS', label: 'In Progress', dot: 'bg-blue-500', count: data.tasks.byStatus.IN_PROGRESS },
+                { status: 'IN_REVIEW', label: 'In Review', dot: 'bg-indigo-500', count: data.tasks.byStatus.IN_REVIEW },
+                { status: 'DONE', label: 'Done', dot: 'bg-emerald-500', count: data.tasks.byStatus.DONE },
+              ].map((seg) => (
+                <Link
+                  key={seg.status}
+                  to={hasPermission('TASK_VIEW') ? `/tasks/my?status=${seg.status}` : '/dashboard'}
+                  className="flex items-center gap-2 rounded-lg border border-slate-200/70 bg-slate-50/70 hover:bg-slate-100 px-2.5 py-1.5 transition-colors"
+                >
+                  <span className={`h-2.5 w-2.5 rounded-full ${seg.dot}`} />
+                  <span className="text-slate-600">{seg.label}:</span>
+                  <span className="font-semibold text-slate-900 tabular-nums ml-auto">{seg.count}</span>
+                </Link>
+              ))}
             </div>
           )}
         </div>

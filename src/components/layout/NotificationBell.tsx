@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { apiFetch } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import type { AppNotification, PageResult } from '../../types';
+import { Shimmer } from '../ui/Shimmer';
 
 export const NotificationBell: React.FC = () => {
   const { lastLiveEvent } = useAuth();
@@ -122,7 +123,14 @@ export const NotificationBell: React.FC = () => {
             </div>
             <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
               {loading ? (
-                <p className="p-4 text-center text-xs text-slate-400">Loading...</p>
+                <div className="p-4 space-y-3">
+                  {[1, 2, 3].map((i) => (
+                    <div key={i} className="space-y-1.5">
+                      <Shimmer className="h-3.5 w-4/5" />
+                      <Shimmer className="h-2.5 w-1/3" />
+                    </div>
+                  ))}
+                </div>
               ) : items.length === 0 ? (
                 <p className="p-6 text-center text-xs text-slate-400">No notifications yet.</p>
               ) : (

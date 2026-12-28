@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Key, Mail, ShieldCheck, Send, Clock, Users, FolderKanban, Calendar } from 'lucide-react';
+import { Key, Mail, ShieldCheck, Send, Clock, Users, FolderKanban, Calendar, LogOut } from 'lucide-react';
 import { apiFetch, ApiError, clearTokens } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -12,7 +12,7 @@ import { Avatar } from '../components/ui/Avatar';
 const PASSWORD_REGEX = /^(?=.*[A-Za-z])(?=.*\d).{8,72}$/;
 
 export const ProfileSecurityPage: React.FC = () => {
-  const { user, hasPermission, refreshUser } = useAuth();
+  const { user, hasPermission, refreshUser, logout } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
@@ -378,6 +378,26 @@ export const ProfileSecurityPage: React.FC = () => {
             </Button>
           </div>
         </form>
+      </div>
+
+      {/* Session & Sign Out */}
+      <div className="rounded-xl border border-rose-200/80 bg-white p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h3 className="text-sm font-semibold text-slate-900">Active Session</h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Sign out of SKYBRIDGE EAGLE on this browser and clear local authentication tokens.
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="danger"
+          onClick={async () => {
+            await logout();
+            navigate('/login');
+          }}
+        >
+          <LogOut className="w-4 h-4" /> Sign Out
+        </Button>
       </div>
     </div>
   );

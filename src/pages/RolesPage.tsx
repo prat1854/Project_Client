@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Plus, Shield, Pencil, Power, KeyRound, Check } from 'lucide-react';
+import { Plus, Shield, Pencil, Power, KeyRound } from 'lucide-react';
 import { apiFetch, ApiError } from '../lib/api';
 import type { PageResult, Permission, Role } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -9,6 +9,7 @@ import { Badge } from '../components/ui/Badge';
 import { Modal } from '../components/ui/Modal';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { PageLoader } from '../components/ui/Spinner';
+import { ToggleSwitch } from '../components/ui/ToggleSwitch';
 
 export const RolesPage: React.FC = () => {
   const { user: currentUser, hasPermission, refreshUser, lastLiveEvent } = useAuth();
@@ -365,18 +366,13 @@ export const RolesPage: React.FC = () => {
                           <span className="font-mono font-semibold text-slate-900">{p.code}</span>
                           <p className="text-slate-500">{p.description}</p>
                         </div>
-                        <button
-                          type="button"
+                        <ToggleSwitch
+                          checked={checked}
                           disabled={!allowed || togglingPermId === p.id}
-                          onClick={() => handleTogglePermission(p)}
-                          className={`inline-flex h-5 w-5 items-center justify-center rounded border transition-colors ${
-                            checked
-                              ? 'border-blue-600 bg-blue-600 text-white'
-                              : 'border-slate-300 bg-white text-transparent'
-                          } ${allowed ? 'cursor-pointer' : 'cursor-not-allowed'}`}
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                        </button>
+                          onChange={() => handleTogglePermission(p)}
+                          label={p.code}
+                          size="sm"
+                        />
                       </label>
                     );
                   })}

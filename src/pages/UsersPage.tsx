@@ -29,6 +29,7 @@ import { Badge } from '../components/ui/Badge';
 import { Modal } from '../components/ui/Modal';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState, PageLoader } from '../components/ui/Spinner';
+import { ToggleSwitch } from '../components/ui/ToggleSwitch';
 
 const PASSWORD_REGEX = /^(?=.*[A-Za-z])(?=.*\d).{8,72}$/;
 
@@ -1001,10 +1002,12 @@ export const UsersPage: React.FC = () => {
                             )}
                           </div>
                           <div className="flex items-center gap-3 shrink-0">
-                            <label className="inline-flex items-center gap-1 cursor-pointer text-emerald-700">
-                              <input
-                                type="checkbox"
+                            <div className="inline-flex items-center gap-1.5 text-emerald-700">
+                              <ToggleSwitch
                                 checked={isGiven}
+                                accent="emerald"
+                                size="sm"
+                                label={`Give ${p.code}`}
                                 onChange={() => {
                                   setGivenIds((prev) =>
                                     isGiven ? prev.filter((id) => id !== p.id) : [...prev, p.id]
@@ -1012,12 +1015,14 @@ export const UsersPage: React.FC = () => {
                                   if (!isGiven) setTakenIds((prev) => prev.filter((id) => id !== p.id));
                                 }}
                               />
-                              Give
-                            </label>
-                            <label className="inline-flex items-center gap-1 cursor-pointer text-rose-700">
-                              <input
-                                type="checkbox"
+                              <span>Give</span>
+                            </div>
+                            <div className="inline-flex items-center gap-1.5 text-rose-700">
+                              <ToggleSwitch
                                 checked={isTaken}
+                                accent="rose"
+                                size="sm"
+                                label={`Take ${p.code}`}
                                 onChange={() => {
                                   setTakenIds((prev) =>
                                     isTaken ? prev.filter((id) => id !== p.id) : [...prev, p.id]
@@ -1025,8 +1030,8 @@ export const UsersPage: React.FC = () => {
                                   if (!isTaken) setGivenIds((prev) => prev.filter((id) => id !== p.id));
                                 }}
                               />
-                              Take
-                            </label>
+                              <span>Take</span>
+                            </div>
                           </div>
                         </div>
                       );
@@ -1136,14 +1141,16 @@ export const UsersPage: React.FC = () => {
                   </div>
                 )}
 
-                <label className="flex items-center gap-2 text-xs text-rose-700 cursor-pointer pt-1">
-                  <input
-                    type="checkbox"
+                <div className="flex items-center gap-2.5 text-xs text-rose-700 pt-1">
+                  <ToggleSwitch
                     checked={ignoreOpenWork}
-                    onChange={(e) => setIgnoreOpenWork(e.target.checked)}
+                    onChange={setIgnoreOpenWork}
+                    accent="rose"
+                    size="sm"
+                    label="Urgent ignore open work"
                   />
-                  Urgent: Deactivate immediately without transferring open work (ignoreOpenWork)
-                </label>
+                  <span>Urgent: Deactivate immediately without transferring open work (ignoreOpenWork)</span>
+                </div>
               </div>
             ) : (
               <p className="text-xs text-slate-600">

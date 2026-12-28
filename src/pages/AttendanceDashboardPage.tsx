@@ -49,6 +49,8 @@ export const AttendanceDashboardPage: React.FC = () => {
   const [tab, setTab] = useState<'my' | 'team' | 'corrections'>('my');
   const [selectedUserId, setSelectedUserId] = useState<string>('');
   const [workMode, setWorkMode] = useState<'OFFICE' | 'HOME'>('OFFICE');
+  const [statusFilter, setStatusFilter] = useState<string | null>(null);
+  const [selectedDay, setSelectedDay] = useState<AttendanceCalendarResponse['days'][number] | null>(null);
 
   const [todayRec, setTodayRec] = useState<AttendanceRecord | null>(null);
   const [myMonth, setMyMonth] = useState<AttendanceMyMonth | null>(null);
@@ -214,14 +216,22 @@ export const AttendanceDashboardPage: React.FC = () => {
 
   const firstDow = calendar?.days[0] ? new Date(`${calendar.days[0].date}T00:00:00`).getDay() : 0;
 
+  const formatLiveElapsed = (startIso: string) => {
+    const secs = Math.max(0, Math.floor((now.getTime() - new Date(startIso).getTime()) / 1000));
+    const h = String(Math.floor(secs / 3600)).padStart(2, '0');
+    const m = String(Math.floor((secs % 3600) / 60)).padStart(2, '0');
+    const s = String(secs % 60).padStart(2, '0');
+    return `${h}:${m}:${s}`;
+  };
+
   return (
-    <div className="space-y-6">
-      {/* Live Clock & Punch Banner */}
-      <div className="rounded-xl border border-blue-200 bg-gradient-to-r from-blue-600 to-blue-700 p-5 text-white shadow-sm">
+    <div className="space-y-5 animate-tab-enter">
+      {/* Top Compact Action Strip */}
+      <div className="rounded-xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-sm">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 text-blue-100 text-xs font-medium">
-              <CalendarIcon className="w-3.5 h-3.5" />
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-500">
+              <CalendarIcon className="w-3.5 h-3.5 text-blue-600" />
               <span>
                 {now.toLocaleDateString(undefined, {
                   weekday: 'long',
@@ -230,67 +240,70 @@ export const AttendanceDashboardPage: React.FC = () => {
                   day: 'numeric',
                 })}
               </span>
-            </div>
-            <div className="mt-1 flex items-baseline gap-3">
-              <h1 className="text-2xl font-bold tracking-tight">Attendance</h1>
-              <span className="font-mono text-lg font-semibold text-blue-100">
+              <span>·</span>
+              <span className="font-mono font-semibold text-slate-700 tabular-nums">
                 {now.toLocaleTimeString()}
               </span>
             </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-2xl font-bold tracking-tight text-slate-900">Attendance</h1>
+              {!todayRec ? (
+                <Badge variant="neutral">Not Checked In</Badge>
+              ) : !todayRec.checkOutAt ? (
+                <Badge variant="emerald">
+                  Checked In · {todayRec.checkInAt ? formatLiveElapsed(todayRec.checkInAt) : ''}
+                </Badge>
+              ) : (
+                <Badge variant="indigo">
+                  Completed · {todayRec.workedMinutes !== null ? `${(todayRec.workedMinutes / 60).toFixed(1)}h` : ''}
+                </Badge>
+              )}
+            </div>
           </div>
 
-          <div className="flex items-center gap-3 bg-white/10 backdrop-blur rounded-xl p-2.5 border border-white/15">
+          <div className="flex flex-wrap items-center gap-2.5">
             {!todayRec ? (
               <>
-                <select
-                  value={workMode}
-                  onChange={(e) => setWorkMode(e.target.value as 'OFFICE' | 'HOME')}
-                  aria-label="Work Mode"
-                  className="rounded-lg bg-white/15 border border-white/25 px-2.5 py-1.5 text-xs font-medium text-white focus:outline-none"
-                >
-                  <option value="OFFICE" className="text-slate-900">Office</option>
-                  <option value="HOME" className="text-slate-900">Work From Home</option>
-                </select>
+                <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-medium border border-slate-200/80">
+                  <button
+                    type="button"
+                    onClick={() => setWorkMode('OFFICE')}
+                    className={`rounded-md px-2.5 py-1.5 transition-colors cursor-pointer ${
+                      workMode === 'OFFICE' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+                    }`}
+                  >
+                    Office
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWorkMode('HOME')}
+                    className={`rounded-md px-2.5 py-1.5 transition-colors cursor-pointer ${
+                      workMode === 'HOME' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+                    }`}
+                  >
+                    WFH
+                  </button>
+                </div>
                 <Button
                   onClick={handleCheckIn}
                   loading={punching}
-                  className="bg-emerald-500 hover:bg-emerald-600 text-white border-none"
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white"
                 >
                   <LogIn className="w-4 h-4" /> Check In
                 </Button>
               </>
             ) : !todayRec.checkOutAt ? (
-              <>
-                <div className="px-2 text-xs">
-                  <span className="text-blue-100 block">Checked in</span>
-                  <span className="font-semibold">
-                    {todayRec.checkInAt
-                      ? new Date(todayRec.checkInAt).toLocaleTimeString([], {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })
-                      : ''}
-                  </span>
-                </div>
-                <Button
-                  onClick={handleCheckOut}
-                  loading={punching}
-                  className="bg-rose-500 hover:bg-rose-600 text-white border-none"
-                >
-                  <LogOut className="w-4 h-4" /> Check Out
-                </Button>
-              </>
+              <Button
+                onClick={handleCheckOut}
+                loading={punching}
+                variant="danger"
+              >
+                <LogOut className="w-4 h-4" /> Check Out
+              </Button>
             ) : (
-              <div className="flex items-center gap-2 px-2 text-xs">
-                <CheckCircle2 className="w-5 h-5 text-emerald-300" />
-                <div>
-                  <p className="font-semibold">Completed for Today</p>
-                  <p className="text-blue-100">
-                    {todayRec.workedMinutes !== null
-                      ? `${(todayRec.workedMinutes / 60).toFixed(1)} hrs worked`
-                      : ''}
-                  </p>
-                </div>
+              <div className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Shift Done</span>
               </div>
             )}
           </div>
@@ -521,34 +534,42 @@ export const AttendanceDashboardPage: React.FC = () => {
           </div>
         </div>
       ) : (
-        <>
-          {/* Summary Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <p className="text-xs text-slate-500">Present</p>
-              <p className="mt-1 text-2xl font-bold text-emerald-600">
-                {calendar ? calendar.totals.PRESENT : myMonth?.daysPresent ?? 0}
+        <div className="space-y-5 animate-tab-enter">
+          {/* Clean Monthly Summary Pills (click to highlight calendar days) */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
+            {[
+              { key: 'PRESENT', label: 'Present', count: calendar ? calendar.totals.PRESENT : myMonth?.daysPresent ?? 0, color: 'text-emerald-600' },
+              { key: 'ABSENT', label: 'Absent', count: calendar?.totals.ABSENT ?? 0, color: 'text-rose-600' },
+              { key: 'HALF_DAY', label: 'Half Day', count: calendar?.totals.HALF_DAY ?? 0, color: 'text-amber-600' },
+              { key: 'LEAVE', label: 'Leave', count: calendar?.totals.LEAVE ?? 0, color: 'text-blue-600' },
+              { key: 'HOLIDAY', label: 'Holidays', count: calendar?.totals.HOLIDAY ?? 0, color: 'text-purple-600' },
+            ].map((pill) => {
+              const active = statusFilter === pill.key;
+              return (
+                <button
+                  key={pill.key}
+                  type="button"
+                  onClick={() => setStatusFilter((f) => (f === pill.key ? null : pill.key))}
+                  className={`text-left rounded-xl border p-3.5 transition-all cursor-pointer ${
+                    active
+                      ? 'border-blue-500 bg-blue-50/50 ring-1 ring-blue-500/30 shadow-sm'
+                      : 'border-slate-200/80 bg-white hover:border-slate-300 shadow-2xs'
+                  }`}
+                >
+                  <p className="text-xs font-medium text-slate-500">{pill.label}</p>
+                  <p className={`mt-1 text-xl font-bold tabular-nums ${pill.color}`}>{pill.count}</p>
+                </button>
+              );
+            })}
+            <div className="rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-2xs">
+              <p className="text-xs font-medium text-slate-500">Late Days</p>
+              <p className="mt-1 text-xl font-bold tabular-nums text-amber-600">
+                {myMonth?.daysLate ?? 0}
               </p>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <p className="text-xs text-slate-500">Absent</p>
-              <p className="mt-1 text-2xl font-bold text-rose-600">{calendar?.totals.ABSENT ?? 0}</p>
-            </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <p className="text-xs text-slate-500">Half Day</p>
-              <p className="mt-1 text-2xl font-bold text-amber-600">{calendar?.totals.HALF_DAY ?? 0}</p>
-            </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <p className="text-xs text-slate-500">Leave</p>
-              <p className="mt-1 text-2xl font-bold text-blue-600">{calendar?.totals.LEAVE ?? 0}</p>
-            </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <p className="text-xs text-slate-500">Holidays</p>
-              <p className="mt-1 text-2xl font-bold text-purple-600">{calendar?.totals.HOLIDAY ?? 0}</p>
-            </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <p className="text-xs text-slate-500">Working Hours</p>
-              <p className="mt-1 text-2xl font-bold text-blue-700">
+            <div className="rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-2xs">
+              <p className="text-xs font-medium text-slate-500">Worked</p>
+              <p className="mt-1 text-xl font-bold tabular-nums text-blue-700">
                 {myMonth ? (myMonth.workedMinutes / 60).toFixed(1) : '0.0'}h
               </p>
             </div>
@@ -556,16 +577,17 @@ export const AttendanceDashboardPage: React.FC = () => {
 
           {/* Monthly Calendar */}
           {calendar ? (
-            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
-              <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => shiftMonth(-1)}
                     className="rounded-lg border border-slate-200 p-1.5 hover:bg-slate-50 cursor-pointer"
+                    aria-label="Previous month"
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
-                  <h2 className="text-sm font-bold text-slate-900 min-w-[130px] text-center">
+                  <h2 className="text-sm font-bold text-slate-900 min-w-[140px] text-center">
                     {new Date(`${month}-01T00:00:00`).toLocaleDateString(undefined, {
                       month: 'long',
                       year: 'numeric',
@@ -574,14 +596,15 @@ export const AttendanceDashboardPage: React.FC = () => {
                   <button
                     onClick={() => shiftMonth(1)}
                     className="rounded-lg border border-slate-200 p-1.5 hover:bg-slate-50 cursor-pointer"
+                    aria-label="Next month"
                   >
                     <ChevronRight className="w-4 h-4" />
                   </button>
                 </div>
 
-                <div className="flex flex-wrap gap-2.5 text-[11px] text-slate-600">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] font-medium text-slate-600">
                   {(['PRESENT', 'ABSENT', 'HALF_DAY', 'LEAVE', 'HOLIDAY', 'WEEKEND'] as const).map((k) => (
-                    <span key={k} className="inline-flex items-center gap-1">
+                    <span key={k} className="inline-flex items-center gap-1.5 whitespace-nowrap">
                       <span className={`w-2 h-2 rounded-full ${STATUS_STYLE[k].dot}`} />
                       {STATUS_STYLE[k].label}
                     </span>
@@ -589,7 +612,7 @@ export const AttendanceDashboardPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold text-slate-400 mb-1.5">
+              <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">
                 {DAY_NAMES.map((d) => (
                   <div key={d} className="py-1">
                     {d}
@@ -604,19 +627,24 @@ export const AttendanceDashboardPage: React.FC = () => {
                 {calendar.days.map((d) => {
                   const st = STATUS_STYLE[d.status || 'UNDECIDED'] || STATUS_STYLE.UNDECIDED;
                   const dayNum = parseInt(d.date.slice(8, 10), 10);
+                  const dimmed = statusFilter && d.status !== statusFilter;
                   return (
-                    <div
+                    <button
                       key={d.date}
-                      className={`h-16 sm:h-20 rounded-lg border p-1.5 flex flex-col justify-between ${st.bg}`}
+                      type="button"
+                      onClick={() => setSelectedDay(d)}
+                      className={`text-left h-16 sm:h-20 rounded-lg border p-1.5 flex flex-col justify-between transition-all cursor-pointer hover:ring-2 hover:ring-blue-400/50 ${st.bg} ${
+                        dimmed ? 'opacity-35' : ''
+                      }`}
                     >
-                      <div className="flex items-center justify-between">
-                        <span className={`text-xs font-bold ${st.text}`}>{dayNum}</span>
+                      <div className="flex items-center justify-between w-full">
+                        <span className={`text-xs font-bold tabular-nums ${st.text}`}>{dayNum}</span>
                         <span className={`w-2 h-2 rounded-full ${st.dot}`} />
                       </div>
-                      <p className={`truncate text-[10px] font-semibold ${st.text}`}>
+                      <p className={`truncate w-full text-[10px] font-semibold ${st.text}`}>
                         {d.holiday?.name || st.label}
                       </p>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
@@ -654,8 +682,66 @@ export const AttendanceDashboardPage: React.FC = () => {
               </div>
             )
           )}
-        </>
+        </div>
       )}
+
+      {/* Day Detail Modal */}
+      <Modal
+        open={Boolean(selectedDay)}
+        onClose={() => setSelectedDay(null)}
+        title={`Attendance Details — ${selectedDay?.date || ''}`}
+        maxWidth="sm"
+      >
+        {selectedDay && (
+          <div className="space-y-4 text-xs">
+            <div className="flex items-center justify-between rounded-lg bg-slate-50 p-3 border border-slate-200/80">
+              <span className="font-medium text-slate-600">Status</span>
+              <Badge variant="indigo">
+                {(STATUS_STYLE[selectedDay.status || 'UNDECIDED'] || STATUS_STYLE.UNDECIDED).label}
+              </Badge>
+            </div>
+            {selectedDay.holiday && (
+              <div className="rounded-lg border border-purple-200 bg-purple-50 p-3 text-purple-800 font-medium">
+                Holiday: {selectedDay.holiday.name}
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-lg border border-slate-200 p-3">
+                <span className="text-slate-500 block">Check In</span>
+                <span className="font-mono font-semibold text-slate-900">
+                  {selectedDay.checkInAt
+                    ? new Date(selectedDay.checkInAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                    : '—'}
+                </span>
+              </div>
+              <div className="rounded-lg border border-slate-200 p-3">
+                <span className="text-slate-500 block">Check Out</span>
+                <span className="font-mono font-semibold text-slate-900">
+                  {selectedDay.checkOutAt
+                    ? new Date(selectedDay.checkOutAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                    : '—'}
+                </span>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <Button variant="secondary" size="sm" onClick={() => setSelectedDay(null)}>
+                Close
+              </Button>
+              <Button
+                size="sm"
+                className="bg-blue-600 hover:bg-blue-700"
+                onClick={() => {
+                  setReqDate(selectedDay.date);
+                  setSelectedDay(null);
+                  setReqCorrOpen(true);
+                }}
+              >
+                Request Correction
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {/* Request Attendance Correction Modal */}
       <Modal

@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Check, KeyRound } from 'lucide-react';
+import { KeyRound } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import type { PageResult, Permission, Role } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { PageLoader } from '../components/ui/Spinner';
+import { ToggleSwitch } from '../components/ui/ToggleSwitch';
 
 export const PermissionsPage: React.FC = () => {
   const { hasPermission, refreshUser, lastLiveEvent } = useAuth();
@@ -166,18 +167,13 @@ export const PermissionsPage: React.FC = () => {
                         <p className="text-xs font-mono font-semibold text-slate-900">{p.code}</p>
                         <p className="text-xs text-slate-500">{p.description}</p>
                       </div>
-                      <button
-                        type="button"
+                      <ToggleSwitch
+                        checked={checked}
                         disabled={!allowed || togglingId === p.id}
-                        onClick={() => handleToggle(p)}
-                        className={`inline-flex h-5 w-5 items-center justify-center rounded border transition-colors ${
-                          checked
-                            ? 'border-blue-600 bg-blue-600 text-white'
-                            : 'border-slate-300 bg-white text-transparent'
-                        } ${allowed ? 'cursor-pointer hover:border-blue-500' : 'opacity-40 cursor-not-allowed'}`}
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                      </button>
+                        onChange={() => handleToggle(p)}
+                        label={p.code}
+                        size="sm"
+                      />
                     </div>
                   );
                 })}

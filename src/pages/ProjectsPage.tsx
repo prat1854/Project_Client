@@ -20,6 +20,7 @@ import { Avatar } from '../components/ui/Avatar';
 import { Modal } from '../components/ui/Modal';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState, PageLoader } from '../components/ui/Spinner';
+import { ToggleSwitch } from '../components/ui/ToggleSwitch';
 
 const STATUS_BADGE: Record<ProjectStatus, 'indigo' | 'emerald' | 'amber' | 'neutral'> = {
   PLANNED: 'indigo',
@@ -565,23 +566,25 @@ export const ProjectsPage: React.FC = () => {
               />
             </div>
           </div>
-          <div className="flex flex-col gap-2 text-xs text-slate-700">
-            <label className="inline-flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
+          <div className="flex flex-col gap-2.5 text-xs text-slate-700">
+            <div className="inline-flex items-center gap-2.5">
+              <ToggleSwitch
                 checked={copyIncludeMembers}
-                onChange={(e) => setCopyIncludeMembers(e.target.checked)}
+                onChange={setCopyIncludeMembers}
+                size="sm"
+                label="Include team members"
               />
-              Include team members
-            </label>
-            <label className="inline-flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
+              <span>Include team members</span>
+            </div>
+            <div className="inline-flex items-center gap-2.5">
+              <ToggleSwitch
                 checked={copyIncludeTasks}
-                onChange={(e) => setCopyIncludeTasks(e.target.checked)}
+                onChange={setCopyIncludeTasks}
+                size="sm"
+                label="Include milestones and tasks"
               />
-              Include milestones &amp; tasks (copied as TODO without assignees)
-            </label>
+              <span>Include milestones &amp; tasks (copied as TODO without assignees)</span>
+            </div>
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setCopyTarget(null)}>
