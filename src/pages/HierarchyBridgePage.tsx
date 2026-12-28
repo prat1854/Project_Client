@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ChevronDown,
@@ -10,6 +10,8 @@ import {
   CheckSquare,
   AlertTriangle,
   Activity,
+  ChevronsDownUp,
+  ChevronsUpDown,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useHierarchyTree, type HierarchyNode } from '../hooks/useHierarchyTree';
@@ -49,9 +51,16 @@ const TreeNodeCard: React.FC<{
   node: HierarchyNode;
   query: string;
   depth?: number;
-}> = ({ node, query, depth = 0 }) => {
+  expandAllSignal?: { expanded: boolean; tick: number };
+}> = ({ node, query, depth = 0, expandAllSignal }) => {
   const [expanded, setExpanded] = useState(true);
   const [showDetails, setShowDetails] = useState(false);
+
+  useEffect(() => {
+    if (expandAllSignal && expandAllSignal.tick > 0) {
+      setExpanded(expandAllSignal.expanded);
+    }
+  }, [expandAllSignal]);
 
   const visibleChildren = useMemo(
     () => node.children.filter((c) => matchesQuery(c, query)),
@@ -62,12 +71,12 @@ const TreeNodeCard: React.FC<{
   const hasDetails = totalProjects > 0 || node.myTasks.length > 0;
 
   return (
-    <div className={depth > 0 ? 'relative pl-6 pt-3' : ''}>
+    <div className={depth > 0 ? 'relative pl-6 pt-3 group/branch' : ''}>
       {/* Horizontal & Vertical Bridge Connectors */}
       {depth > 0 && (
         <>
-          <span className="absolute left-0 top-0 bottom-0 w-px bg-slate-300" />
-          <span className="absolute left-0 top-8 w-6 h-px bg-slate-300" />
+          <span className="absolute left-0 top-0 bottom-0 w-px bg-slate-300 group-hover/branch:bg-blue-400 transition-colors" />
+          <span className="absolute left-0 top-8 w-6 h-px bg-slate-300 group-hover/branch:bg-blue-400 transition-colors" />
         </>
       )}
 
@@ -208,9 +217,15 @@ const TreeNodeCard: React.FC<{
 
       {/* Recursive Children */}
       {expanded && visibleChildren.length > 0 && (
-        <div className="ml-4 border-l-2 border-slate-200">
+        <div className="ml-4 border-l-2 border-slate-200 transition-all duration-200">
           {visibleChildren.map((child) => (
-            <TreeNodeCard key={child.id} node={child} query={query} depth={depth + 1} />
+            <TreeNodeCard
+              key={child.id}
+              node={child}
+              query={query}
+              depth={depth + 1}
+              expandAllSignal={expandAllSignal}
+            />
           ))}
         </div>
       )}
@@ -224,6 +239,10 @@ export const HierarchyBridgePage: React.FC = () => {
   const [viewMode, setViewMode] = useState<'tree' | 'table'>('tree');
   const [search, setSearch] = useState('');
   const [showHealth, setShowHealth] = useState(false);
+  const [expandAllSignal, setExpandAllSignal] = useState<{ expanded: boolean; tick: number }>({
+    expanded: true,
+    tick: 0,
+  });
 
   const filteredRoots = useMemo(
     () => rootNodes.filter((n) => matchesQuery(n, search.trim())),
@@ -279,6 +298,25 @@ export const HierarchyBridgePage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {viewMode === 'tree' && (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setExpandAllSignal((s) => ({ expanded: true, tick: s.tick + 1 }))}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+              >
+                <ChevronsUpDown className="w-3.5 h-3.5" /> Expand All
+              </button>
+              <button
+                type="button"
+                onClick={() => setExpandAllSignal((s) => ({ expanded: false, tick: s.tick + 1 }))}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+              >
+                <ChevronsDownUp className="w-3.5 h-3.5" /> Collapse All
+              </button>
+            </div>
+          )}
+
           <button
             type="button"
             onClick={() => setShowHealth((v) => !v)}
@@ -361,7 +399,12 @@ export const HierarchyBridgePage: React.FC = () => {
         ) : (
           <div className="space-y-4">
             {filteredRoots.map((root) => (
-              <TreeNodeCard key={root.id} node={root} query={search.trim()} />
+              <TreeNodeCard
+                key={root.id}
+                node={root}
+                query={search.trim()}
+                expandAllSignal={expandAllSignal}
+              />
             ))}
           </div>
         )

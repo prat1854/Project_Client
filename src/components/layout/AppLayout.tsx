@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -129,6 +129,17 @@ export const AppLayout: React.FC = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [pwModalOpen, setPwModalOpen] = useState(false);
 
+  useEffect(() => {
+    if (mobileOpen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [mobileOpen]);
+
   const allowedNav = NAV_ITEMS.filter(
     (item) => !item.permissions || item.permissions.some((p) => hasPermission(p))
   );
@@ -170,8 +181,8 @@ export const AppLayout: React.FC = () => {
     );
 
   const SidebarContent = () => (
-    <div className="flex h-full flex-col bg-white border-r border-slate-200">
-      <div className="flex h-14 items-center justify-between px-4 border-b border-slate-200">
+    <div className="flex h-full flex-col bg-white border-r border-slate-200/90">
+      <div className="flex h-14 shrink-0 items-center justify-between px-4 border-b border-slate-200/90 bg-white">
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white shadow-xs">
             <Layers className="w-4 h-4" />
@@ -185,22 +196,22 @@ export const AppLayout: React.FC = () => {
         </div>
         <button
           onClick={() => setMobileOpen(false)}
-          className="lg:hidden rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+          className="lg:hidden rounded-lg p-1 text-slate-400 hover:bg-slate-100 cursor-pointer"
           aria-label="Close navigation"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
+      <nav className="flex-1 overflow-y-auto overscroll-contain scrollbar-thin px-3 py-4 space-y-6">
         {renderNavGroup('Workspace', workspaceNav)}
         {renderNavGroup('Time & Attendance', hrmsNav)}
         {renderNavGroup('Administration', adminNav)}
       </nav>
 
       {user && (
-        <div className="border-t border-slate-200 p-3">
-          <div className="flex items-center gap-2.5 rounded-lg bg-slate-50 p-2.5 border border-slate-200/70">
+        <div className="shrink-0 border-t border-slate-200/90 p-3 bg-white">
+          <div className="flex items-center gap-2.5 rounded-xl bg-slate-50 p-2.5 border border-slate-200/80">
             <Avatar name={user.fullName} color="#2563EB" size="sm" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-semibold text-slate-900">{user.fullName}</p>
@@ -235,26 +246,29 @@ export const AppLayout: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen flex bg-slate-50">
-      <aside className="hidden lg:block w-60 shrink-0 fixed inset-y-0 left-0 z-30">
+    <div className="h-screen overflow-hidden flex bg-slate-50/80">
+      <aside className="hidden lg:flex w-64 shrink-0 h-screen flex-col z-30">
         <SidebarContent />
       </aside>
 
       {mobileOpen && (
         <div className="fixed inset-0 z-40 lg:hidden flex">
-          <div className="fixed inset-0 bg-slate-900/40" onClick={() => setMobileOpen(false)} />
-          <aside className="relative z-50 w-64 max-w-[80vw] h-full">
+          <div
+            className="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px] transition-opacity"
+            onClick={() => setMobileOpen(false)}
+          />
+          <aside className="relative z-50 w-64 max-w-[80vw] h-screen flex flex-col shadow-2xl">
             <SidebarContent />
           </aside>
         </div>
       )}
 
-      <div className="flex-1 lg:pl-60 flex flex-col min-w-0">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-slate-200 bg-white/90 backdrop-blur px-4 sm:px-6">
+      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
+        <header className="shrink-0 z-20 flex h-14 items-center justify-between border-b border-slate-200/90 bg-white/95 backdrop-blur px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <button
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden rounded-lg p-1.5 text-slate-600 hover:bg-slate-100"
+              className="lg:hidden rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 cursor-pointer"
               aria-label="Open navigation"
             >
               <Menu className="w-5 h-5" />
@@ -288,8 +302,10 @@ export const AppLayout: React.FC = () => {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
-          <Outlet />
+        <main className="flex-1 overflow-y-auto overscroll-contain scrollbar-thin p-4 sm:p-6">
+          <div className="max-w-7xl w-full mx-auto">
+            <Outlet />
+          </div>
         </main>
       </div>
 

@@ -48,7 +48,7 @@ export const Modal: React.FC<ModalProps> = ({
         onClick={onClose}
       />
       <div
-        className={`relative z-10 w-full ${WIDTH_CLASSES[maxWidth]} rounded-xl border border-slate-200 bg-white shadow-xl flex flex-col max-h-[90vh]`}
+        className={`relative z-10 w-full ${WIDTH_CLASSES[maxWidth]} rounded-xl border border-slate-200 bg-white shadow-xl flex flex-col max-h-[90vh] animate-[modal-enter_0.16s_ease-out]`}
       >
         <div className="flex items-start justify-between border-b border-slate-200 px-5 py-4">
           <div>

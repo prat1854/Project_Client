@@ -64,6 +64,14 @@ export function App() {
                   </ProtectedRoute>
                 }
               />
+              <Route
+                path="/tasks/my"
+                element={
+                  <ProtectedRoute permission="TASK_VIEW">
+                    <TasksPage />
+                  </ProtectedRoute>
+                }
+              />
               <Route path="/attendance" element={<AttendanceDashboardPage />} />
               <Route
                 path="/shifts"

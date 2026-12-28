@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Search, CheckSquare } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Search, CheckSquare, X } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import type { PageResult, Task, TaskStatus } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -14,12 +14,17 @@ const STATUS_OPTIONS: TaskStatus[] = ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE'
 export const TasksPage: React.FC = () => {
   const { hasPermission, lastLiveEvent } = useAuth();
   const { showToast } = useToast();
+  const [searchParams] = useSearchParams();
 
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') || 'ALL');
   const [priorityFilter, setPriorityFilter] = useState('ALL');
+  const [quickFilter, setQuickFilter] = useState<'all' | 'overdue' | 'high' | 'dueSoon'>(() => {
+    const f = searchParams.get('filter');
+    return f === 'overdue' || f === 'dueSoon' || f === 'high' ? f : 'all';
+  });
   const [sort, setSort] = useState('dueDate,asc');
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
@@ -59,17 +64,37 @@ export const TasksPage: React.FC = () => {
   }, [lastLiveEvent, fetchMyTasks]);
 
   const handleStatusChange = async (taskId: number, status: TaskStatus) => {
+    const prev = tasks;
+    setTasks((list) => list.map((t) => (t.id === taskId ? { ...t, status } : t)));
     try {
       const updated = await apiFetch<Task>(`/tasks/${taskId}/status`, {
         method: 'PATCH',
         body: { status },
       });
-      setTasks((prev) => prev.map((t) => (t.id === taskId ? updated : t)));
+      setTasks((list) => list.map((t) => (t.id === taskId ? updated : t)));
       showToast(`Status updated to ${status.replace('_', ' ')}`);
     } catch (err: unknown) {
+      setTasks(prev);
       showToast(err instanceof Error ? err.message : 'Failed to update status', 'error');
     }
   };
+
+  const visibleTasks = useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    const soon = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+    return tasks.filter((t) => {
+      if (quickFilter === 'overdue') {
+        return Boolean(t.dueDate && t.dueDate < today && t.status !== 'DONE');
+      }
+      if (quickFilter === 'dueSoon') {
+        return Boolean(t.dueDate && t.dueDate >= today && t.dueDate <= soon && t.status !== 'DONE');
+      }
+      if (quickFilter === 'high') {
+        return t.priority === 'HIGH';
+      }
+      return true;
+    });
+  }, [tasks, quickFilter]);
 
   return (
     <div className="space-y-5">
@@ -80,7 +105,32 @@ export const TasksPage: React.FC = () => {
         </p>
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
+      {/* Interactive Quick Filter Pills */}
+      <div className="flex flex-wrap items-center gap-2">
+        {(
+          [
+            ['all', 'All'],
+            ['overdue', 'Overdue'],
+            ['high', 'High Priority'],
+            ['dueSoon', 'Due Soon (7d)'],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setQuickFilter(key)}
+            className={`rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
+              quickFilter === key
+                ? 'bg-blue-600 text-white shadow-2xs'
+                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex flex-col sm:flex-row gap-3 rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-sm">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -91,8 +141,21 @@ export const TasksPage: React.FC = () => {
               setPage(0);
             }}
             placeholder="Search title, description, or project..."
-            className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-1.5 text-sm"
+            className="w-full rounded-lg border border-slate-300 pl-9 pr-8 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
           />
+          {search && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('');
+                setPage(0);
+              }}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
         <select
           value={statusFilter}
@@ -137,15 +200,32 @@ export const TasksPage: React.FC = () => {
       </div>
 
       {loading ? (
-        <PageLoader label="Loading your tasks..." />
-      ) : tasks.length === 0 ? (
+        <PageLoader label="Loading your tasks..." variant="table" />
+      ) : visibleTasks.length === 0 ? (
         <EmptyState
           icon={<CheckSquare className="w-6 h-6" />}
           title="No tasks found"
           description="Try adjusting your search or filter criteria."
+          action={
+            (search || quickFilter !== 'all' || statusFilter !== 'ALL' || priorityFilter !== 'ALL') && (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setSearch('');
+                  setQuickFilter('all');
+                  setStatusFilter('ALL');
+                  setPriorityFilter('ALL');
+                  setPage(0);
+                }}
+              >
+                Reset Filters
+              </Button>
+            )
+          }
         />
       ) : (
-        <div className="rounded-xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
+        <div className="rounded-xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -158,7 +238,7 @@ export const TasksPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {tasks.map((t) => (
+                {visibleTasks.map((t) => (
                   <tr key={t.id} className="hover:bg-slate-50/70">
                     <td className="px-4 py-3 font-medium text-slate-900">{t.title}</td>
                     <td className="px-4 py-3 text-xs">
