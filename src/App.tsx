@@ -18,6 +18,8 @@ import { LeaveSettingsPage } from './pages/LeaveSettingsPage';
 import { DepartmentsPage } from './pages/DepartmentsPage';
 import { ProfileSecurityPage } from './pages/ProfileSecurityPage';
 import { HierarchyBridgePage } from './pages/HierarchyBridgePage';
+import { ShiftsPage } from './pages/ShiftsPage';
+import { NotificationPreferencesPage } from './pages/NotificationPreferencesPage';
 
 export function App() {
   return (
@@ -63,8 +65,17 @@ export function App() {
                 }
               />
               <Route path="/attendance" element={<AttendanceDashboardPage />} />
+              <Route
+                path="/shifts"
+                element={
+                  <ProtectedRoute permission="ATTENDANCE_MANAGE">
+                    <ShiftsPage />
+                  </ProtectedRoute>
+                }
+              />
               <Route path="/leaves" element={<LeavesPage />} />
               <Route path="/profile" element={<ProfileSecurityPage />} />
+              <Route path="/notifications/preferences" element={<NotificationPreferencesPage />} />
               <Route
                 path="/leave-settings"
                 element={

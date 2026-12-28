@@ -17,6 +17,8 @@ import {
   SlidersHorizontal,
   Key,
   GitFork,
+  UserCircle,
+  CalendarClock,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { Avatar } from '../ui/Avatar';
@@ -60,9 +62,22 @@ const NAV_ITEMS: NavItem[] = [
     section: 'workspace',
   },
   {
+    to: '/profile',
+    label: 'My Profile',
+    icon: <UserCircle className="w-4 h-4" />,
+    section: 'workspace',
+  },
+  {
     to: '/attendance',
     label: 'Attendance',
     icon: <Clock className="w-4 h-4" />,
+    section: 'hrms',
+  },
+  {
+    to: '/shifts',
+    label: 'Shifts',
+    icon: <CalendarClock className="w-4 h-4" />,
+    permissions: ['ATTENDANCE_MANAGE'],
     section: 'hrms',
   },
   {

@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Key, Mail, ShieldCheck, Send } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Key, Mail, ShieldCheck, Send, Clock, Users, FolderKanban, Calendar } from 'lucide-react';
 import { apiFetch, ApiError, clearTokens } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import type { PageResult, Project, UserItem, UserProfileResponse } from '../types';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { Avatar } from '../components/ui/Avatar';
@@ -11,9 +12,11 @@ import { Avatar } from '../components/ui/Avatar';
 const PASSWORD_REGEX = /^(?=.*[A-Za-z])(?=.*\d).{8,72}$/;
 
 export const ProfileSecurityPage: React.FC = () => {
-  const { user, refreshUser } = useAuth();
+  const { user, hasPermission, refreshUser } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
+
+  const [profile, setProfile] = useState<UserProfileResponse | null>(null);
 
   // Super Admin Email Update
   const [emailCurrentPw, setEmailCurrentPw] = useState('');
@@ -30,6 +33,53 @@ export const ProfileSecurityPage: React.FC = () => {
   const [newPassword, setNewPassword] = useState('');
   const [pwErr, setPwErr] = useState('');
   const [savingPw, setSavingPw] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    setNewEmail(user.email || '');
+    apiFetch<UserProfileResponse>('/users/me/profile')
+      .then((res) => setProfile(res))
+      .catch(async () => {
+        // Fallback when /users/me/profile is not exposed on the backend build
+        const [usersRes, projRes] = await Promise.all([
+          hasPermission('USER_VIEW')
+            ? apiFetch<PageResult<UserItem>>('/users?active=true&size=100').catch(() => ({ items: [] as UserItem[] }))
+            : Promise.resolve({ items: [] as UserItem[] }),
+          hasPermission('PROJECT_VIEW') || hasPermission('PROJECT_VIEW_ALL')
+            ? apiFetch<PageResult<Project>>('/projects?archived=false&size=50').catch(() => ({ items: [] as Project[] }))
+            : Promise.resolve({ items: [] as Project[] }),
+        ]);
+        const directTeam = usersRes.items
+          .filter((u) => u.manager?.id === user.id)
+          .map((u) => ({
+            id: u.id,
+            fullName: u.fullName,
+            username: u.username,
+            roleName: u.role.name,
+            level: u.role.level,
+          }));
+        setProfile({
+          id: user.id,
+          fullName: user.fullName,
+          username: user.username,
+          email: user.email,
+          role: { name: user.role, level: user.level },
+          level: user.level,
+          department: user.department,
+          manager: user.manager,
+          joiningDate: null,
+          shift: null,
+          team: directTeam,
+          projects: projRes.items.map((p) => ({
+            id: p.id,
+            name: p.name,
+            status: p.status,
+            myRole: p.myRole || (p.owner.id === user.id ? 'OWNER' : 'MEMBER'),
+            openTasks: 0,
+          })),
+        });
+      });
+  }, [user, hasPermission]);
 
   if (!user) return null;
 
@@ -122,25 +172,97 @@ export const ProfileSecurityPage: React.FC = () => {
       </div>
 
       {/* Identity Card */}
-      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <Avatar name={user.fullName} color="#2563EB" size="lg" />
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-base font-bold text-slate-900">{user.fullName}</h2>
-              <Badge variant={user.level === 1 ? 'emerald' : 'indigo'}>
-                {user.role} · Level {user.level}
-              </Badge>
+      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <Avatar name={user.fullName} color="#2563EB" size="lg" />
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-base font-bold text-slate-900">{user.fullName}</h2>
+                <Badge variant={user.level === 1 ? 'emerald' : 'indigo'}>
+                  {user.role} · Level {user.level}
+                </Badge>
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5">
+                @{user.username} · {user.email}
+              </p>
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              @{user.username} · {user.email}
-            </p>
+          </div>
+          <div className="text-xs text-slate-600 space-y-0.5">
+            {user.department && <p>Department: <span className="font-medium text-slate-900">{user.department.name}</span></p>}
+            {user.manager && <p>Manager: <span className="font-medium text-slate-900">{user.manager.fullName}</span></p>}
+            {profile?.joiningDate && (
+              <p className="inline-flex items-center gap-1">
+                <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                Joined: <span className="font-medium text-slate-900">{profile.joiningDate}</span>
+              </p>
+            )}
           </div>
         </div>
-        <div className="text-xs text-slate-500">
-          {user.department && <p>Department: {user.department.name}</p>}
-          {user.manager && <p>Manager: {user.manager.fullName}</p>}
-        </div>
+
+        {/* Shift, Direct Team & Active Projects */}
+        {profile && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-3 border-t border-slate-100 text-xs">
+            <div className="rounded-lg bg-slate-50 p-3 border border-slate-200/70">
+              <p className="font-semibold text-slate-800 flex items-center gap-1.5 mb-1.5">
+                <Clock className="w-3.5 h-3.5 text-blue-600" /> Assigned Shift
+              </p>
+              {profile.shift ? (
+                <div className="space-y-0.5 text-slate-600">
+                  <p className="font-medium text-slate-900">{profile.shift.name}</p>
+                  <p>
+                    {profile.shift.startTime.slice(0, 5)} – {profile.shift.endTime.slice(0, 5)}
+                  </p>
+                  <p>
+                    Grace: {profile.shift.graceMinutes ?? 0}m
+                    {typeof profile.shift.breakMinutes === 'number' && ` · Break: ${profile.shift.breakMinutes}m`}
+                  </p>
+                </div>
+              ) : (
+                <p className="text-slate-400">Organization default shift</p>
+              )}
+            </div>
+
+            <div className="rounded-lg bg-slate-50 p-3 border border-slate-200/70">
+              <p className="font-semibold text-slate-800 flex items-center gap-1.5 mb-1.5">
+                <Users className="w-3.5 h-3.5 text-blue-600" /> Direct Team ({profile.team.length})
+              </p>
+              {profile.team.length === 0 ? (
+                <p className="text-slate-400">No direct reports</p>
+              ) : (
+                <ul className="space-y-1 max-h-24 overflow-y-auto">
+                  {profile.team.map((m) => (
+                    <li key={m.id} className="text-slate-700 truncate">
+                      {m.fullName} <span className="text-slate-400">@{m.username}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="rounded-lg bg-slate-50 p-3 border border-slate-200/70">
+              <p className="font-semibold text-slate-800 flex items-center gap-1.5 mb-1.5">
+                <FolderKanban className="w-3.5 h-3.5 text-blue-600" /> Active Projects ({profile.projects.length})
+              </p>
+              {profile.projects.length === 0 ? (
+                <p className="text-slate-400">No active projects</p>
+              ) : (
+                <ul className="space-y-1 max-h-24 overflow-y-auto">
+                  {profile.projects.map((p) => (
+                    <li key={p.id} className="flex items-center justify-between gap-2">
+                      <Link to={`/projects/${p.id}`} className="text-blue-600 hover:underline truncate font-medium">
+                        {p.name}
+                      </Link>
+                      <span className="text-[10px] text-slate-500 shrink-0">
+                        {p.myRole}{p.openTasks > 0 ? ` · ${p.openTasks} open` : ''}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Super Admin Email Update (Level 1 Only) */}

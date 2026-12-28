@@ -8,6 +8,7 @@ import {
   Archive,
   ArchiveRestore,
   Pencil,
+  Copy,
 } from 'lucide-react';
 import { apiFetch, ApiError } from '../lib/api';
 import type { PageResult, Project, ProjectStatus, UserItem } from '../types';
@@ -55,6 +56,15 @@ export const ProjectsPage: React.FC = () => {
 
   const [archiveTarget, setArchiveTarget] = useState<Project | null>(null);
   const [archiving, setArchiving] = useState(false);
+
+  // Copy / Clone Project Modal
+  const [copyTarget, setCopyTarget] = useState<Project | null>(null);
+  const [copyName, setCopyName] = useState('');
+  const [copyOwnerId, setCopyOwnerId] = useState<number | ''>('');
+  const [copyStartDate, setCopyStartDate] = useState('');
+  const [copyIncludeMembers, setCopyIncludeMembers] = useState(true);
+  const [copyIncludeTasks, setCopyIncludeTasks] = useState(true);
+  const [copying, setCopying] = useState(false);
 
   const canCreate = hasPermission('PROJECT_CREATE');
   const canUpdate = hasPermission('PROJECT_UPDATE');
@@ -292,6 +302,22 @@ export const ProjectsPage: React.FC = () => {
                     <div className="flex items-start justify-between gap-2">
                       <Badge variant={STATUS_BADGE[p.status]}>{p.status.replace('_', ' ')}</Badge>
                       <div className="flex items-center gap-1">
+                        {canCreate && (
+                          <button
+                            onClick={() => {
+                              setCopyTarget(p);
+                              setCopyName(`${p.name} (Copy)`);
+                              setCopyOwnerId(currentUser?.id || p.owner.id);
+                              setCopyStartDate(p.startDate || '');
+                              setCopyIncludeMembers(true);
+                              setCopyIncludeTasks(true);
+                            }}
+                            title="Clone / Copy project"
+                            className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-blue-600 cursor-pointer"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                         {canUpdate && manageable && !p.archived && (
                           <button
                             onClick={() => openEditModal(p)}
@@ -464,6 +490,105 @@ export const ProjectsPage: React.FC = () => {
             </Button>
             <Button type="submit" loading={saving} className="bg-blue-600 hover:bg-blue-700">
               {editing ? 'Save Project' : 'Create Project'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Clone / Copy Project Modal */}
+      <Modal
+        open={Boolean(copyTarget)}
+        onClose={() => setCopyTarget(null)}
+        title={`Clone Project: ${copyTarget?.name || ''}`}
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!copyTarget) return;
+            setCopying(true);
+            try {
+              await apiFetch(`/projects/${copyTarget.id}/copy`, {
+                method: 'POST',
+                body: {
+                  name: copyName.trim(),
+                  ...(copyOwnerId ? { ownerId: Number(copyOwnerId) } : {}),
+                  ...(copyStartDate ? { startDate: copyStartDate } : {}),
+                  includeMembers: copyIncludeMembers,
+                  includeTasks: copyIncludeTasks,
+                },
+              });
+              showToast('Project cloned successfully');
+              setCopyTarget(null);
+              fetchProjects();
+            } catch (err: unknown) {
+              showToast(err instanceof Error ? err.message : 'Failed to clone project', 'error');
+            } finally {
+              setCopying(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">New Project Name</label>
+            <input
+              type="text"
+              value={copyName}
+              onChange={(e) => setCopyName(e.target.value)}
+              required
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {ownerOptions.length > 0 && (
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Owner</label>
+                <select
+                  value={copyOwnerId}
+                  onChange={(e) => setCopyOwnerId(Number(e.target.value))}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+                >
+                  {ownerOptions.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.fullName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Start Date (optional)</label>
+              <input
+                type="date"
+                value={copyStartDate}
+                onChange={(e) => setCopyStartDate(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+          <div className="flex flex-col gap-2 text-xs text-slate-700">
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={copyIncludeMembers}
+                onChange={(e) => setCopyIncludeMembers(e.target.checked)}
+              />
+              Include team members
+            </label>
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={copyIncludeTasks}
+                onChange={(e) => setCopyIncludeTasks(e.target.checked)}
+              />
+              Include milestones &amp; tasks (copied as TODO without assignees)
+            </label>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setCopyTarget(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={copying} className="bg-blue-600 hover:bg-blue-700">
+              <Copy className="w-3.5 h-3.5" /> Clone Project
             </Button>
           </div>
         </form>

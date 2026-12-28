@@ -9,9 +9,18 @@ import {
   Building2,
   Shield,
   Users as UsersIcon,
+  Sliders,
 } from 'lucide-react';
 import { apiFetch, ApiError } from '../lib/api';
-import type { Department, PageResult, Role, ShiftItem, UserItem } from '../types';
+import type {
+  Department,
+  PageResult,
+  Permission,
+  Role,
+  ShiftItem,
+  UserHandoverSummary,
+  UserItem,
+} from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { Button } from '../components/ui/Button';
@@ -78,14 +87,29 @@ export const UsersPage: React.FC = () => {
   const [resetPwErr, setResetPwErr] = useState('');
   const [savingPw, setSavingPw] = useState(false);
 
-  // Status Confirm
+  // Status Confirm & Handover
   const [statusTarget, setStatusTarget] = useState<UserItem | null>(null);
+  const [handoverData, setHandoverData] = useState<UserHandoverSummary | null>(null);
+  const [loadingHandover, setLoadingHandover] = useState(false);
+  const [tasksTo, setTasksTo] = useState<number | ''>('');
+  const [projectsTo, setProjectsTo] = useState<number | ''>('');
+  const [teamTo, setTeamTo] = useState<number | ''>('');
+  const [ignoreOpenWork, setIgnoreOpenWork] = useState(false);
   const [toggling, setToggling] = useState(false);
+
+  // Per-user Permission Overrides (USER_ACCESS_MANAGE)
+  const [accessTarget, setAccessTarget] = useState<UserItem | null>(null);
+  const [allGroupedPerms, setAllGroupedPerms] = useState<Record<string, Permission[]>>({});
+  const [givenIds, setGivenIds] = useState<number[]>([]);
+  const [takenIds, setTakenIds] = useState<number[]>([]);
+  const [loadingAccess, setLoadingAccess] = useState(false);
+  const [savingAccess, setSavingAccess] = useState(false);
 
   const canView = hasPermission('USER_VIEW');
   const canCreate = hasPermission('USER_CREATE');
   const canUpdate = hasPermission('USER_UPDATE');
   const canStatus = hasPermission('USER_STATUS');
+  const canAccessManage = hasPermission('USER_ACCESS_MANAGE');
   const canViewRoles = hasPermission('ROLE_VIEW');
 
   const fetchUsers = useCallback(async () => {
@@ -300,13 +324,49 @@ export const UsersPage: React.FC = () => {
     }
   };
 
+  const openStatusFlow = async (u: UserItem) => {
+    setStatusTarget(u);
+    setHandoverData(null);
+    setTasksTo('');
+    setProjectsTo('');
+    setTeamTo('');
+    setIgnoreOpenWork(false);
+    if (u.active) {
+      setLoadingHandover(true);
+      try {
+        const res = await apiFetch<UserHandoverSummary>(`/users/${u.id}/handover`);
+        setHandoverData(res);
+      } catch {
+        // If /handover is not available on this backend build, allow normal deactivation
+        setHandoverData(null);
+      } finally {
+        setLoadingHandover(false);
+      }
+    }
+  };
+
   const handleToggleStatus = async () => {
     if (!statusTarget) return;
     setToggling(true);
     try {
+      if (statusTarget.active && handoverData && !handoverData.nothingLeft && !ignoreOpenWork) {
+        const body: Record<string, number> = {};
+        if (tasksTo) body.tasksTo = Number(tasksTo);
+        if (projectsTo) body.projectsTo = Number(projectsTo);
+        if (teamTo) body.teamTo = Number(teamTo);
+        if (Object.keys(body).length > 0) {
+          await apiFetch(`/users/${statusTarget.id}/handover`, {
+            method: 'POST',
+            body,
+          });
+        }
+      }
       await apiFetch(`/users/${statusTarget.id}/status`, {
         method: 'PATCH',
-        body: { active: !statusTarget.active },
+        body: {
+          active: !statusTarget.active,
+          ...(statusTarget.active && ignoreOpenWork ? { ignoreOpenWork: true } : {}),
+        },
       });
       showToast(`${statusTarget.fullName} ${statusTarget.active ? 'deactivated' : 'activated'}`);
       setStatusTarget(null);
@@ -315,6 +375,48 @@ export const UsersPage: React.FC = () => {
       showToast(err instanceof Error ? err.message : 'Failed to update status', 'error');
     } finally {
       setToggling(false);
+    }
+  };
+
+  const openCustomAccess = async (u: UserItem) => {
+    setAccessTarget(u);
+    setLoadingAccess(true);
+    try {
+      const [grouped, userAccess] = await Promise.all([
+        Object.keys(allGroupedPerms).length > 0
+          ? Promise.resolve(allGroupedPerms)
+          : apiFetch<Record<string, Permission[]>>('/permissions'),
+        apiFetch<{ given?: Array<number | { id: number }>; taken?: Array<number | { id: number }> }>(
+          `/users/${u.id}/permissions`
+        ),
+      ]);
+      setAllGroupedPerms(grouped);
+      const toIds = (arr?: Array<number | { id: number }>) =>
+        (arr || []).map((x) => (typeof x === 'number' ? x : x.id));
+      setGivenIds(toIds(userAccess.given));
+      setTakenIds(toIds(userAccess.taken));
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Failed to load user permissions', 'error');
+      setAccessTarget(null);
+    } finally {
+      setLoadingAccess(false);
+    }
+  };
+
+  const handleSaveCustomAccess = async () => {
+    if (!accessTarget) return;
+    setSavingAccess(true);
+    try {
+      await apiFetch(`/users/${accessTarget.id}/permissions`, {
+        method: 'PUT',
+        body: { given: givenIds, taken: takenIds },
+      });
+      showToast(`Updated custom access for ${accessTarget.fullName}`);
+      setAccessTarget(null);
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Failed to update custom access', 'error');
+    } finally {
+      setSavingAccess(false);
     }
   };
 
@@ -510,11 +612,21 @@ export const UsersPage: React.FC = () => {
                                 </Button>
                               </>
                             )}
+                            {canAccessManage && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => openCustomAccess(u)}
+                                title="Custom access overrides"
+                              >
+                                <Sliders className="w-3.5 h-3.5" />
+                              </Button>
+                            )}
                             {canStatus && (
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                onClick={() => setStatusTarget(u)}
+                                onClick={() => openStatusFlow(u)}
                                 className={u.active ? 'text-rose-600' : 'text-emerald-600'}
                                 title={u.active ? 'Deactivate' : 'Activate'}
                               >
@@ -856,20 +968,216 @@ export const UsersPage: React.FC = () => {
         </form>
       </Modal>
 
-      <ConfirmDialog
-        open={Boolean(statusTarget)}
-        onClose={() => setStatusTarget(null)}
-        onConfirm={handleToggleStatus}
-        loading={toggling}
-        variant={statusTarget?.active ? 'danger' : 'primary'}
-        confirmLabel={statusTarget?.active ? 'Deactivate' : 'Activate'}
-        title={statusTarget?.active ? 'Deactivate User' : 'Activate User'}
-        description={
-          statusTarget?.active
-            ? `Deactivating ${statusTarget?.fullName} will immediately revoke their access.`
-            : `Restore access for ${statusTarget?.fullName}?`
-        }
-      />
+      {/* Custom Access Overrides Modal */}
+      <Modal
+        open={Boolean(accessTarget)}
+        onClose={() => setAccessTarget(null)}
+        title={`Custom Access Overrides — ${accessTarget?.fullName || ''}`}
+        maxWidth="lg"
+      >
+        {loadingAccess ? (
+          <p className="py-6 text-center text-xs text-slate-500">Loading permissions...</p>
+        ) : (
+          <div className="space-y-4">
+            <p className="text-xs text-slate-500">
+              Grant extra permissions (<strong>Give</strong>) or revoke role-inherited permissions (<strong>Take</strong>) for this user.
+            </p>
+            <div className="max-h-96 overflow-y-auto space-y-4 pr-1">
+              {Object.entries(allGroupedPerms).map(([moduleName, perms]) => (
+                <div key={moduleName} className="rounded-lg border border-slate-200 p-3">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
+                    {moduleName}
+                  </p>
+                  <div className="space-y-1.5">
+                    {perms.map((p) => {
+                      const isGiven = givenIds.includes(p.id);
+                      const isTaken = takenIds.includes(p.id);
+                      return (
+                        <div key={p.id} className="flex items-center justify-between gap-2 text-xs py-1 border-b border-slate-100 last:border-0">
+                          <div>
+                            <span className="font-mono font-medium text-slate-800">{p.code}</span>
+                            {p.description && (
+                              <span className="block text-[11px] text-slate-500">{p.description}</span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-3 shrink-0">
+                            <label className="inline-flex items-center gap-1 cursor-pointer text-emerald-700">
+                              <input
+                                type="checkbox"
+                                checked={isGiven}
+                                onChange={() => {
+                                  setGivenIds((prev) =>
+                                    isGiven ? prev.filter((id) => id !== p.id) : [...prev, p.id]
+                                  );
+                                  if (!isGiven) setTakenIds((prev) => prev.filter((id) => id !== p.id));
+                                }}
+                              />
+                              Give
+                            </label>
+                            <label className="inline-flex items-center gap-1 cursor-pointer text-rose-700">
+                              <input
+                                type="checkbox"
+                                checked={isTaken}
+                                onChange={() => {
+                                  setTakenIds((prev) =>
+                                    isTaken ? prev.filter((id) => id !== p.id) : [...prev, p.id]
+                                  );
+                                  if (!isTaken) setGivenIds((prev) => prev.filter((id) => id !== p.id));
+                                }}
+                              />
+                              Take
+                            </label>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={() => setAccessTarget(null)}>
+                Cancel
+              </Button>
+              <Button onClick={handleSaveCustomAccess} loading={savingAccess} className="bg-blue-600 hover:bg-blue-700">
+                Save Overrides
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Safe Deactivation with Handover Modal / Confirm */}
+      {statusTarget?.active ? (
+        <Modal
+          open={Boolean(statusTarget)}
+          onClose={() => setStatusTarget(null)}
+          title={`Deactivate ${statusTarget.fullName}`}
+          maxWidth="md"
+        >
+          <div className="space-y-4 text-sm">
+            {loadingHandover ? (
+              <p className="text-xs text-slate-500">Checking open tasks, owned projects, and direct reports...</p>
+            ) : handoverData && !handoverData.nothingLeft ? (
+              <div className="space-y-3">
+                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                  <strong>Work Handover Required:</strong> This user has{' '}
+                  {handoverData.openTasks.length} open task(s),{' '}
+                  {handoverData.ownedProjects.length} owned project(s), and{' '}
+                  {handoverData.directReports.length} direct report(s).
+                </div>
+
+                {handoverData.openTasks.length > 0 && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Transfer Open Tasks To
+                    </label>
+                    <select
+                      value={tasksTo}
+                      onChange={(e) => setTasksTo(e.target.value ? Number(e.target.value) : '')}
+                      disabled={ignoreOpenWork}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+                    >
+                      <option value="">Select replacement...</option>
+                      {managerPool
+                        .filter((m) => m.id !== statusTarget.id)
+                        .map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.fullName}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                )}
+
+                {handoverData.ownedProjects.length > 0 && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Transfer Owned Projects To
+                    </label>
+                    <select
+                      value={projectsTo}
+                      onChange={(e) => setProjectsTo(e.target.value ? Number(e.target.value) : '')}
+                      disabled={ignoreOpenWork}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+                    >
+                      <option value="">Select replacement...</option>
+                      {managerPool
+                        .filter((m) => m.id !== statusTarget.id)
+                        .map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.fullName}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                )}
+
+                {handoverData.directReports.length > 0 && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Reassign Direct Reports To
+                    </label>
+                    <select
+                      value={teamTo}
+                      onChange={(e) => setTeamTo(e.target.value ? Number(e.target.value) : '')}
+                      disabled={ignoreOpenWork}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+                    >
+                      <option value="">Select replacement...</option>
+                      {managerPool
+                        .filter((m) => m.id !== statusTarget.id)
+                        .map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.fullName}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                )}
+
+                <label className="flex items-center gap-2 text-xs text-rose-700 cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={ignoreOpenWork}
+                    onChange={(e) => setIgnoreOpenWork(e.target.checked)}
+                  />
+                  Urgent: Deactivate immediately without transferring open work (ignoreOpenWork)
+                </label>
+              </div>
+            ) : (
+              <p className="text-xs text-slate-600">
+                Deactivating {statusTarget.fullName} will immediately revoke their access. No open handover items remain.
+              </p>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={() => setStatusTarget(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                loading={toggling}
+                disabled={loadingHandover}
+                onClick={handleToggleStatus}
+              >
+                Confirm Deactivate
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      ) : (
+        <ConfirmDialog
+          open={Boolean(statusTarget)}
+          onClose={() => setStatusTarget(null)}
+          onConfirm={handleToggleStatus}
+          loading={toggling}
+          variant="primary"
+          confirmLabel="Activate"
+          title="Activate User"
+          description={`Restore access for ${statusTarget?.fullName}?`}
+        />
+      )}
     </div>
   );
 };

@@ -12,6 +12,7 @@ import {
 import { apiFetch } from '../lib/api';
 import type {
   AttendanceCalendarResponse,
+  AttendanceCorrectionItem,
   AttendanceMyMonth,
   AttendanceRecord,
   PageResult,
@@ -45,16 +46,28 @@ export const AttendanceDashboardPage: React.FC = () => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   });
-  const [tab, setTab] = useState<'my' | 'team'>('my');
+  const [tab, setTab] = useState<'my' | 'team' | 'corrections'>('my');
   const [selectedUserId, setSelectedUserId] = useState<string>('');
+  const [workMode, setWorkMode] = useState<'OFFICE' | 'HOME'>('OFFICE');
 
   const [todayRec, setTodayRec] = useState<AttendanceRecord | null>(null);
   const [myMonth, setMyMonth] = useState<AttendanceMyMonth | null>(null);
   const [calendar, setCalendar] = useState<AttendanceCalendarResponse | null>(null);
   const [teamRecords, setTeamRecords] = useState<AttendanceRecord[]>([]);
   const [teamUsers, setTeamUsers] = useState<UserItem[]>([]);
+  const [myCorrections, setMyCorrections] = useState<AttendanceCorrectionItem[]>([]);
+  const [teamCorrections, setTeamCorrections] = useState<AttendanceCorrectionItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [punching, setPunching] = useState(false);
+
+  // Request Correction modal (employee self-service)
+  const [reqCorrOpen, setReqCorrOpen] = useState(false);
+  const [reqDate, setReqDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [reqIn, setReqIn] = useState('');
+  const [reqOut, setReqOut] = useState('');
+  const [reqMode, setReqMode] = useState<'OFFICE' | 'HOME'>('OFFICE');
+  const [reqReason, setReqReason] = useState('');
+  const [submittingReq, setSubmittingReq] = useState(false);
 
   // Correct modal
   const [correctTarget, setCorrectTarget] = useState<AttendanceRecord | null>(null);
@@ -64,6 +77,7 @@ export const AttendanceDashboardPage: React.FC = () => {
 
   const canViewTeam = hasPermission('ATTENDANCE_VIEW');
   const canManage = hasPermission('ATTENDANCE_MANAGE');
+  const canApproveCorr = hasPermission('ATTENDANCE_APPROVE');
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 1000);
@@ -95,12 +109,22 @@ export const AttendanceDashboardPage: React.FC = () => {
           .then((r) => setTeamRecords(r.items))
           .catch(() => {});
       }
+
+      apiFetch<PageResult<AttendanceCorrectionItem>>('/attendance/corrections/my?page=0&size=30')
+        .then((r) => setMyCorrections(r.items))
+        .catch(() => {});
+
+      if (canApproveCorr) {
+        apiFetch<PageResult<AttendanceCorrectionItem>>('/attendance/corrections?status=PENDING&page=0&size=30')
+          .then((r) => setTeamCorrections(r.items))
+          .catch(() => {});
+      }
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Failed to load attendance', 'error');
     } finally {
       setLoading(false);
     }
-  }, [month, selectedUserId, canViewTeam, showToast]);
+  }, [month, selectedUserId, canViewTeam, canApproveCorr, showToast]);
 
   useEffect(() => {
     loadAll();
@@ -135,8 +159,8 @@ export const AttendanceDashboardPage: React.FC = () => {
   const handleCheckIn = async () => {
     setPunching(true);
     try {
-      await apiFetch('/attendance/check-in', { method: 'POST' });
-      showToast('Checked in');
+      await apiFetch('/attendance/check-in', { method: 'POST', body: { workMode } });
+      showToast(`Checked in (${workMode === 'HOME' ? 'Work From Home' : 'Office'})`);
       loadAll();
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Check-in failed', 'error');
@@ -217,13 +241,24 @@ export const AttendanceDashboardPage: React.FC = () => {
 
           <div className="flex items-center gap-3 bg-white/10 backdrop-blur rounded-xl p-2.5 border border-white/15">
             {!todayRec ? (
-              <Button
-                onClick={handleCheckIn}
-                loading={punching}
-                className="bg-emerald-500 hover:bg-emerald-600 text-white border-none"
-              >
-                <LogIn className="w-4 h-4" /> Check In
-              </Button>
+              <>
+                <select
+                  value={workMode}
+                  onChange={(e) => setWorkMode(e.target.value as 'OFFICE' | 'HOME')}
+                  aria-label="Work Mode"
+                  className="rounded-lg bg-white/15 border border-white/25 px-2.5 py-1.5 text-xs font-medium text-white focus:outline-none"
+                >
+                  <option value="OFFICE" className="text-slate-900">Office</option>
+                  <option value="HOME" className="text-slate-900">Work From Home</option>
+                </select>
+                <Button
+                  onClick={handleCheckIn}
+                  loading={punching}
+                  className="bg-emerald-500 hover:bg-emerald-600 text-white border-none"
+                >
+                  <LogIn className="w-4 h-4" /> Check In
+                </Button>
+              </>
             ) : !todayRec.checkOutAt ? (
               <>
                 <div className="px-2 text-xs">
@@ -283,6 +318,19 @@ export const AttendanceDashboardPage: React.FC = () => {
               <Users className="w-3.5 h-3.5" /> Team Attendance
             </button>
           )}
+          <button
+            onClick={() => setTab('corrections')}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium cursor-pointer ${
+              tab === 'corrections' ? 'bg-blue-600 text-white' : 'text-slate-600'
+            }`}
+          >
+            <Pencil className="w-3.5 h-3.5" /> Corrections
+            {canApproveCorr && teamCorrections.length > 0 && (
+              <span className="rounded-full bg-amber-100 text-amber-800 px-1.5 py-0 text-[10px]">
+                {teamCorrections.length}
+              </span>
+            )}
+          </button>
         </div>
 
         {tab === 'my' && canViewTeam && teamUsers.length > 0 && (
@@ -301,7 +349,133 @@ export const AttendanceDashboardPage: React.FC = () => {
         )}
       </div>
 
-      {tab === 'team' && canViewTeam ? (
+      {tab === 'corrections' ? (
+        <div className="space-y-5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-slate-900">My Attendance Correction Requests</h2>
+            <Button size="sm" onClick={() => setReqCorrOpen(true)} className="bg-blue-600 hover:bg-blue-700">
+              Request Correction
+            </Button>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
+            {myCorrections.length === 0 ? (
+              <p className="p-6 text-center text-xs text-slate-500">No correction requests submitted yet.</p>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {myCorrections.map((c) => (
+                  <div key={c.id} className="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                    <div>
+                      <span className="font-mono font-semibold text-slate-900">{c.date}</span>
+                      <span className="ml-2 text-slate-600">{c.reason}</span>
+                      {c.decisionNote && (
+                        <p className="text-[11px] text-slate-500 mt-0.5">Note: {c.decisionNote}</p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge
+                        variant={
+                          c.status === 'APPROVED'
+                            ? 'emerald'
+                            : c.status === 'REJECTED'
+                            ? 'rose'
+                            : c.status === 'PENDING'
+                            ? 'amber'
+                            : 'neutral'
+                        }
+                      >
+                        {c.status}
+                      </Badge>
+                      {c.status === 'PENDING' && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-rose-600"
+                          onClick={async () => {
+                            try {
+                              await apiFetch(`/attendance/corrections/${c.id}/cancel`, { method: 'PATCH' });
+                              showToast('Correction request cancelled');
+                              loadAll();
+                            } catch (err: unknown) {
+                              showToast(err instanceof Error ? err.message : 'Failed to cancel', 'error');
+                            }
+                          }}
+                        >
+                          Cancel
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {canApproveCorr && (
+            <div className="space-y-3">
+              <h2 className="text-sm font-semibold text-slate-900">
+                Team Correction Approval Inbox ({teamCorrections.length})
+              </h2>
+              <div className="rounded-xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
+                {teamCorrections.length === 0 ? (
+                  <p className="p-6 text-center text-xs text-slate-500">No pending team corrections.</p>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {teamCorrections.map((c) => (
+                      <div key={c.id} className="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                        <div>
+                          <p className="font-semibold text-slate-900">
+                            {c.user?.fullName} <span className="font-mono text-slate-500">({c.date})</span>
+                          </p>
+                          <p className="text-slate-600 mt-0.5">{c.reason}</p>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <Button
+                            size="sm"
+                            className="bg-emerald-600 hover:bg-emerald-700"
+                            onClick={async () => {
+                              try {
+                                await apiFetch(`/attendance/corrections/${c.id}/approve`, {
+                                  method: 'PATCH',
+                                  body: { note: 'Approved' },
+                                });
+                                showToast('Correction approved');
+                                loadAll();
+                              } catch (err: unknown) {
+                                showToast(err instanceof Error ? err.message : 'Failed to approve', 'error');
+                              }
+                            }}
+                          >
+                            Approve
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            onClick={async () => {
+                              try {
+                                await apiFetch(`/attendance/corrections/${c.id}/reject`, {
+                                  method: 'PATCH',
+                                  body: { note: 'Rejected' },
+                                });
+                                showToast('Correction rejected');
+                                loadAll();
+                              } catch (err: unknown) {
+                                showToast(err instanceof Error ? err.message : 'Failed to reject', 'error');
+                              }
+                            }}
+                          >
+                            Reject
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      ) : tab === 'team' && canViewTeam ? (
         <div className="rounded-xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -482,6 +656,104 @@ export const AttendanceDashboardPage: React.FC = () => {
           )}
         </>
       )}
+
+      {/* Request Attendance Correction Modal */}
+      <Modal
+        open={reqCorrOpen}
+        onClose={() => setReqCorrOpen(false)}
+        title="Request Attendance Correction"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setSubmittingReq(true);
+            try {
+              await apiFetch('/attendance/corrections', {
+                method: 'POST',
+                body: {
+                  date: reqDate,
+                  ...(reqIn ? { checkInAt: new Date(`${reqDate}T${reqIn}:00`).toISOString() } : {}),
+                  ...(reqOut ? { checkOutAt: new Date(`${reqDate}T${reqOut}:00`).toISOString() } : {}),
+                  workMode: reqMode,
+                  reason: reqReason.trim(),
+                },
+              });
+              showToast('Correction request submitted');
+              setReqCorrOpen(false);
+              setReqReason('');
+              loadAll();
+            } catch (err: unknown) {
+              showToast(err instanceof Error ? err.message : 'Failed to submit request', 'error');
+            } finally {
+              setSubmittingReq(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Date</label>
+              <input
+                type="date"
+                value={reqDate}
+                onChange={(e) => setReqDate(e.target.value)}
+                required
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Work Mode</label>
+              <select
+                value={reqMode}
+                onChange={(e) => setReqMode(e.target.value as 'OFFICE' | 'HOME')}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+              >
+                <option value="OFFICE">Office</option>
+                <option value="HOME">Work From Home</option>
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Check In Time</label>
+              <input
+                type="time"
+                value={reqIn}
+                onChange={(e) => setReqIn(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Check Out Time</label>
+              <input
+                type="time"
+                value={reqOut}
+                onChange={(e) => setReqOut(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Reason</label>
+            <textarea
+              rows={2}
+              value={reqReason}
+              onChange={(e) => setReqReason(e.target.value)}
+              required
+              placeholder="e.g., Forgot to punch out"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setReqCorrOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={submittingReq} className="bg-blue-600 hover:bg-blue-700">
+              Submit Request
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Correct Attendance Modal */}
       <Modal

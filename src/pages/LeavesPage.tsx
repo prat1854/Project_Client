@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Plus, Check, X, Ban, Eye } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import type {
+  Holiday,
   LeaveBalance,
   LeaveCalendarEntry,
   LeaveDetailResponse,
@@ -25,6 +26,7 @@ export const LeavesPage: React.FC = () => {
   const [myLeaves, setMyLeaves] = useState<LeaveRequestItem[]>([]);
   const [teamLeaves, setTeamLeaves] = useState<LeaveRequestItem[]>([]);
   const [awayCalendar, setAwayCalendar] = useState<LeaveCalendarEntry[]>([]);
+  const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Apply modal
@@ -48,16 +50,18 @@ export const LeavesPage: React.FC = () => {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [balRes, myRes, calRes] = await Promise.all([
+      const [balRes, myRes, calRes, holRes] = await Promise.all([
         apiFetch<LeaveBalance[]>('/leave-balances/my'),
         apiFetch<PageResult<LeaveRequestItem>>('/leaves/my?page=0&size=30'),
         apiFetch<LeaveCalendarEntry[]>('/leaves/calendar'),
+        apiFetch<PageResult<Holiday>>('/holidays?size=50').catch(() => ({ items: [] as Holiday[] })),
       ]);
       const allowedBalances = balRes.filter((b) => b.allowed);
       setBalances(allowedBalances);
       if (allowedBalances[0] && !leaveTypeId) setLeaveTypeId(allowedBalances[0].leaveType.id);
       setMyLeaves(myRes.items);
       setAwayCalendar(calRes);
+      setHolidays(holRes.items);
 
       if (canApprove) {
         apiFetch<PageResult<LeaveRequestItem>>('/leaves?status=PENDING&page=0&size=30')
@@ -332,19 +336,40 @@ export const LeavesPage: React.FC = () => {
       )}
 
       {tab === 'away' && (
-        <div className="rounded-xl border border-slate-200 bg-white divide-y divide-slate-100 shadow-2xs">
-          {awayCalendar.length === 0 ? (
-            <p className="p-6 text-center text-xs text-slate-500">No approved leave this month.</p>
-          ) : (
-            awayCalendar.map((a, i) => (
-              <div key={i} className="px-5 py-3 flex items-center justify-between text-xs">
-                <span className="font-semibold text-slate-900">{a.user.fullName}</span>
-                <span className="font-mono text-slate-600">
-                  {a.startDate} → {a.endDate} {a.halfDay ? `(${a.halfDay})` : ''}
-                </span>
-              </div>
-            ))
-          )}
+        <div className="space-y-4">
+          <div className="rounded-xl border border-slate-200 bg-white divide-y divide-slate-100 shadow-2xs">
+            <div className="px-5 py-2.5 bg-slate-50 text-xs font-semibold text-slate-700">
+              Team Members on Leave
+            </div>
+            {awayCalendar.length === 0 ? (
+              <p className="p-6 text-center text-xs text-slate-500">No approved leave this month.</p>
+            ) : (
+              awayCalendar.map((a, i) => (
+                <div key={i} className="px-5 py-3 flex items-center justify-between text-xs">
+                  <span className="font-semibold text-slate-900">{a.user.fullName}</span>
+                  <span className="font-mono text-slate-600">
+                    {a.startDate} → {a.endDate} {a.halfDay ? `(${a.halfDay})` : ''}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-white divide-y divide-slate-100 shadow-2xs">
+            <div className="px-5 py-2.5 bg-slate-50 text-xs font-semibold text-slate-700">
+              Company Holidays ({holidays.length})
+            </div>
+            {holidays.length === 0 ? (
+              <p className="p-6 text-center text-xs text-slate-500">No holidays configured for this year.</p>
+            ) : (
+              holidays.map((h) => (
+                <div key={h.id} className="px-5 py-3 flex items-center justify-between text-xs">
+                  <span className="font-semibold text-slate-900">{h.name}</span>
+                  <span className="font-mono text-purple-700">{h.date}</span>
+                </div>
+              ))
+            )}
+          </div>
         </div>
       )}
 

@@ -54,7 +54,13 @@ export interface ShiftItem {
   name: string;
   startTime: string;
   endTime: string;
+  endsNextDay?: boolean;
+  graceMinutes?: number;
+  breakMinutes?: number;
+  defaultShift?: boolean;
   active: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface UserItem {
@@ -334,4 +340,64 @@ export interface LeaveCalendarEntry {
   endDate: string;
   halfDay: string | null;
   status: string;
+}
+
+export interface UserProfileResponse {
+  id: number;
+  fullName: string;
+  username: string;
+  email: string;
+  role: { id?: number; name: string; level: number } | string;
+  level?: number;
+  department: { id: number; name: string } | null;
+  manager: UserBrief | null;
+  joiningDate: string | null;
+  shift: {
+    id: number;
+    name: string;
+    startTime: string;
+    endTime: string;
+    graceMinutes?: number;
+    breakMinutes?: number;
+  } | null;
+  team: Array<UserBrief & { roleName?: string; level?: number }>;
+  projects: Array<{
+    id: number;
+    name: string;
+    status?: ProjectStatus;
+    myRole: ProjectRole;
+    openTasks: number;
+  }>;
+}
+
+export interface ChannelPreferenceItem {
+  type: string;
+  inApp: boolean;
+  email: boolean;
+}
+
+export interface NotificationPreferencesResponse {
+  emailAvailable: boolean;
+  preferences: ChannelPreferenceItem[];
+}
+
+export interface AttendanceCorrectionItem {
+  id: number;
+  user?: UserBrief;
+  date: string;
+  checkInTime: string | null;
+  checkOutTime: string | null;
+  workMode?: 'OFFICE' | 'HOME';
+  reason: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
+  decisionNote?: string | null;
+  decidedBy?: UserBrief | null;
+  createdAt: string;
+}
+
+export interface UserHandoverSummary {
+  nothingLeft: boolean;
+  openTasks: Array<{ id: number; title: string; project?: { id: number; name: string }; status?: string }>;
+  ownedProjects: Array<{ id: number; name: string; status?: string }>;
+  directReports: Array<UserBrief>;
 }
