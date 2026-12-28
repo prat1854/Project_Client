@@ -8,12 +8,12 @@ import {
   CheckCircle2,
   Plus,
   CalendarOff,
-  LogIn,
-  LogOut,
   ArrowUpRight,
+  Users,
+  ClipboardCheck,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
-import type { AttendanceRecord, DashboardData, PageResult, Task, TaskStatus } from '../types';
+import type { DashboardData, PageResult, Task, TaskStatus } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { PageLoader } from '../components/ui/Spinner';
@@ -33,10 +33,6 @@ export const DashboardPage: React.FC = () => {
   const { showToast } = useToast();
   const [data, setData] = useState<DashboardData | null>(null);
   const [myTasks, setMyTasks] = useState<Task[]>([]);
-  const [todayAtt, setTodayAtt] = useState<AttendanceRecord | null>(null);
-  const [workMode, setWorkMode] = useState<'OFFICE' | 'HOME'>('OFFICE');
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  const [punching, setPunching] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -44,16 +40,14 @@ export const DashboardPage: React.FC = () => {
 
   const load = useCallback(async () => {
     try {
-      const [dash, tasksRes, attRes] = await Promise.all([
+      const [dash, tasksRes] = await Promise.all([
         apiFetch<DashboardData>('/dashboard'),
         hasPermission('TASK_VIEW')
           ? apiFetch<PageResult<Task>>('/tasks/my?page=0&size=10')
           : Promise.resolve({ items: [], page: 0, size: 10, totalItems: 0, totalPages: 0 }),
-        apiFetch<AttendanceRecord | null>('/attendance/today').catch(() => null),
       ]);
       setData(dash);
       setMyTasks(tasksRes.items);
-      setTodayAtt(attRes);
       setError('');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to load dashboard');
@@ -67,40 +61,17 @@ export const DashboardPage: React.FC = () => {
   }, [load]);
 
   useEffect(() => {
-    if (!todayAtt?.checkInAt || todayAtt.checkOutAt) return;
-    const t = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [todayAtt?.checkInAt, todayAtt?.checkOutAt]);
-
-  useEffect(() => {
     if (
       lastLiveEvent &&
       (lastLiveEvent.type === 'ready' ||
         lastLiveEvent.resource === 'PROJECT' ||
         lastLiveEvent.resource === 'TASK' ||
-        lastLiveEvent.resource === 'ATTENDANCE')
+        lastLiveEvent.resource === 'ATTENDANCE' ||
+        lastLiveEvent.resource === 'LEAVE')
     ) {
       load();
     }
   }, [lastLiveEvent, load]);
-
-  const handleQuickPunch = async (action: 'in' | 'out') => {
-    setPunching(true);
-    try {
-      if (action === 'in') {
-        await apiFetch('/attendance/check-in', { method: 'POST', body: { workMode } });
-        showToast(`Checked in (${workMode === 'HOME' ? 'Work From Home' : 'Office'})`);
-      } else {
-        await apiFetch('/attendance/check-out', { method: 'POST' });
-        showToast('Checked out for today');
-      }
-      load();
-    } catch (err: unknown) {
-      showToast(err instanceof Error ? err.message : 'Attendance action failed', 'error');
-    } finally {
-      setPunching(false);
-    }
-  };
 
   const handleInlineTaskStatus = async (taskId: number, nextStatus: TaskStatus) => {
     const prev = myTasks;
@@ -132,14 +103,6 @@ export const DashboardPage: React.FC = () => {
   const doneTasks = data.tasks?.byStatus.DONE ?? 0;
   const completionPct = totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : 0;
 
-  const formatElapsed = (startIso: string) => {
-    const secs = Math.max(0, Math.floor((nowMs - new Date(startIso).getTime()) / 1000));
-    const h = String(Math.floor(secs / 3600)).padStart(2, '0');
-    const m = String(Math.floor((secs % 3600) / 60)).padStart(2, '0');
-    const s = String(secs % 60).padStart(2, '0');
-    return `${h}:${m}:${s}`;
-  };
-
   return (
     <div className="space-y-6 animate-tab-enter">
       {/* Header & Quick Shortcuts */}
@@ -149,7 +112,7 @@ export const DashboardPage: React.FC = () => {
             Welcome back, {user?.fullName.split(' ')[0]}
           </h1>
           <p className="text-sm text-slate-500">
-            Overview of your projects, tasks, and daily shift status.
+            Overview of your projects, tasks, team attendance, and pending approvals.
           </p>
         </div>
 
@@ -267,136 +230,142 @@ export const DashboardPage: React.FC = () => {
         </Link>
       </div>
 
-      {/* Quick Attendance Widget + Task Progress Distribution */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm flex flex-col justify-between gap-4">
-          <div>
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">Today&apos;s Shift &amp; Live Timer</h2>
-              <Link to="/attendance" className="text-xs font-medium text-blue-600 hover:underline">
-                Attendance →
-              </Link>
-            </div>
-            {todayAtt?.checkInAt && !todayAtt.checkOutAt ? (
-              <div className="mt-2 flex items-baseline justify-between">
-                <span className="text-2xl font-bold font-mono tabular-nums text-emerald-600">
-                  {formatElapsed(todayAtt.checkInAt)}
+      {/* Attendance Today + Pending Approvals (when non-null) */}
+      {(data.attendanceToday || data.pendingApprovals) && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {data.attendanceToday && (
+            <Link
+              to="/attendance"
+              className="group rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm hover:shadow-md hover:border-blue-300/80 transition-all"
+            >
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <Users className="w-4 h-4 text-blue-600" />
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    Attendance Today ({data.attendanceToday.date})
+                  </h2>
+                </div>
+                <span className="text-xs font-medium text-blue-600 group-hover:underline">
+                  View Sheet →
                 </span>
-                <Badge variant="emerald">Checked In</Badge>
               </div>
-            ) : (
-              <p className="text-xs text-slate-500 mt-1.5">
-                {!todayAtt
-                  ? 'You have not checked in yet today.'
-                  : `Completed · ${todayAtt.workedMinutes !== null ? `${(todayAtt.workedMinutes / 60).toFixed(1)}h worked` : ''}`}
-              </p>
-            )}
-          </div>
-          <div className="space-y-2.5">
-            {!todayAtt && (
-              <div className="grid grid-cols-2 rounded-lg bg-slate-100 p-0.5 text-xs font-medium">
-                <button
-                  type="button"
-                  onClick={() => setWorkMode('OFFICE')}
-                  className={`rounded-md py-1 transition-colors cursor-pointer ${
-                    workMode === 'OFFICE' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
-                  }`}
-                >
-                  Office
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setWorkMode('HOME')}
-                  className={`rounded-md py-1 transition-colors cursor-pointer ${
-                    workMode === 'HOME' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
-                  }`}
-                >
-                  Work From Home
-                </button>
+              <div className="grid grid-cols-4 gap-2 text-center">
+                <div className="rounded-lg bg-emerald-50 p-2">
+                  <p className="text-lg font-bold text-emerald-700 tabular-nums">
+                    {data.attendanceToday.present}
+                  </p>
+                  <p className="text-[11px] text-emerald-700">Present</p>
+                </div>
+                <div className="rounded-lg bg-blue-50 p-2">
+                  <p className="text-lg font-bold text-blue-700 tabular-nums">
+                    {data.attendanceToday.fromHome}
+                  </p>
+                  <p className="text-[11px] text-blue-700">WFH</p>
+                </div>
+                <div className="rounded-lg bg-amber-50 p-2">
+                  <p className="text-lg font-bold text-amber-700 tabular-nums">
+                    {data.attendanceToday.late}
+                  </p>
+                  <p className="text-[11px] text-amber-700">Late</p>
+                </div>
+                <div className="rounded-lg bg-slate-100 p-2">
+                  <p className="text-lg font-bold text-slate-700 tabular-nums">
+                    {data.attendanceToday.notRecorded}
+                  </p>
+                  <p className="text-[11px] text-slate-600">Unrecorded</p>
+                </div>
               </div>
-            )}
-            {!todayAtt ? (
-              <Button
-                onClick={() => handleQuickPunch('in')}
-                loading={punching}
-                className="w-full bg-emerald-600 hover:bg-emerald-700"
-              >
-                <LogIn className="w-4 h-4" /> Quick Check In
-              </Button>
-            ) : !todayAtt.checkOutAt ? (
-              <Button
-                onClick={() => handleQuickPunch('out')}
-                loading={punching}
-                variant="danger"
-                className="w-full"
-              >
-                <LogOut className="w-4 h-4" /> Quick Check Out
-              </Button>
-            ) : (
-              <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-medium text-emerald-700 text-center">
-                Shift completed for today
+            </Link>
+          )}
+
+          {data.pendingApprovals && (
+            <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm">
+              <div className="flex items-center gap-2 mb-3">
+                <ClipboardCheck className="w-4 h-4 text-amber-600" />
+                <h2 className="text-sm font-semibold text-slate-900">Pending Approvals</h2>
               </div>
-            )}
-          </div>
-        </div>
-
-        <div className="lg:col-span-2 rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900">Task Completion &amp; Distribution</h2>
-              <p className="text-xs text-slate-500">Overall progress across visible workspace tasks</p>
-            </div>
-            <span className="text-sm font-bold text-slate-900 tabular-nums">{completionPct}%</span>
-          </div>
-
-          <div className="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden flex">
-            {totalTasks > 0 && (
-              <>
-                <div
-                  className="bg-emerald-500 transition-all duration-300"
-                  style={{ width: `${(data.tasks!.byStatus.DONE / totalTasks) * 100}%` }}
-                  title={`Done: ${data.tasks!.byStatus.DONE}`}
-                />
-                <div
-                  className="bg-indigo-500 transition-all duration-300"
-                  style={{ width: `${(data.tasks!.byStatus.IN_REVIEW / totalTasks) * 100}%` }}
-                  title={`In Review: ${data.tasks!.byStatus.IN_REVIEW}`}
-                />
-                <div
-                  className="bg-blue-500 transition-all duration-300"
-                  style={{ width: `${(data.tasks!.byStatus.IN_PROGRESS / totalTasks) * 100}%` }}
-                  title={`In Progress: ${data.tasks!.byStatus.IN_PROGRESS}`}
-                />
-                <div
-                  className="bg-slate-300 transition-all duration-300"
-                  style={{ width: `${(data.tasks!.byStatus.TODO / totalTasks) * 100}%` }}
-                  title={`To Do: ${data.tasks!.byStatus.TODO}`}
-                />
-              </>
-            )}
-          </div>
-
-          {data.tasks && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs pt-1">
-              {[
-                { status: 'TODO', label: 'To Do', dot: 'bg-slate-400', count: data.tasks.byStatus.TODO },
-                { status: 'IN_PROGRESS', label: 'In Progress', dot: 'bg-blue-500', count: data.tasks.byStatus.IN_PROGRESS },
-                { status: 'IN_REVIEW', label: 'In Review', dot: 'bg-indigo-500', count: data.tasks.byStatus.IN_REVIEW },
-                { status: 'DONE', label: 'Done', dot: 'bg-emerald-500', count: data.tasks.byStatus.DONE },
-              ].map((seg) => (
+              <div className="grid grid-cols-2 gap-3">
                 <Link
-                  key={seg.status}
-                  to={hasPermission('TASK_VIEW') ? `/tasks/my?status=${seg.status}` : '/dashboard'}
-                  className="flex items-center gap-2 rounded-lg border border-slate-200/70 bg-slate-50/70 hover:bg-slate-100 px-2.5 py-1.5 transition-colors"
+                  to="/leaves"
+                  className="rounded-lg border border-slate-200/80 bg-slate-50 hover:bg-slate-100 p-3 flex items-center justify-between transition-colors"
                 >
-                  <span className={`h-2.5 w-2.5 rounded-full ${seg.dot}`} />
-                  <span className="text-slate-600">{seg.label}:</span>
-                  <span className="font-semibold text-slate-900 tabular-nums ml-auto">{seg.count}</span>
+                  <span className="text-xs font-medium text-slate-700">Leave Requests</span>
+                  <Badge variant={data.pendingApprovals.leave > 0 ? 'amber' : 'neutral'}>
+                    {data.pendingApprovals.leave}
+                  </Badge>
                 </Link>
-              ))}
+                <Link
+                  to="/attendance?tab=corrections"
+                  className="rounded-lg border border-slate-200/80 bg-slate-50 hover:bg-slate-100 p-3 flex items-center justify-between transition-colors"
+                >
+                  <span className="text-xs font-medium text-slate-700">Corrections</span>
+                  <Badge variant={data.pendingApprovals.corrections > 0 ? 'amber' : 'neutral'}>
+                    {data.pendingApprovals.corrections}
+                  </Badge>
+                </Link>
+              </div>
             </div>
           )}
         </div>
+      )}
+
+      {/* Task Completion & Distribution */}
+      <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">Task Completion &amp; Distribution</h2>
+            <p className="text-xs text-slate-500">Overall progress across visible workspace tasks</p>
+          </div>
+          <span className="text-sm font-bold text-slate-900 tabular-nums">{completionPct}%</span>
+        </div>
+
+        <div className="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden flex">
+          {totalTasks > 0 && (
+            <>
+              <div
+                className="bg-emerald-500 transition-all duration-300"
+                style={{ width: `${(data.tasks!.byStatus.DONE / totalTasks) * 100}%` }}
+                title={`Done: ${data.tasks!.byStatus.DONE}`}
+              />
+              <div
+                className="bg-indigo-500 transition-all duration-300"
+                style={{ width: `${(data.tasks!.byStatus.IN_REVIEW / totalTasks) * 100}%` }}
+                title={`In Review: ${data.tasks!.byStatus.IN_REVIEW}`}
+              />
+              <div
+                className="bg-blue-500 transition-all duration-300"
+                style={{ width: `${(data.tasks!.byStatus.IN_PROGRESS / totalTasks) * 100}%` }}
+                title={`In Progress: ${data.tasks!.byStatus.IN_PROGRESS}`}
+              />
+              <div
+                className="bg-slate-300 transition-all duration-300"
+                style={{ width: `${(data.tasks!.byStatus.TODO / totalTasks) * 100}%` }}
+                title={`To Do: ${data.tasks!.byStatus.TODO}`}
+              />
+            </>
+          )}
+        </div>
+
+        {data.tasks && (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs pt-1">
+            {[
+              { status: 'TODO', label: 'To Do', dot: 'bg-slate-400', count: data.tasks.byStatus.TODO },
+              { status: 'IN_PROGRESS', label: 'In Progress', dot: 'bg-blue-500', count: data.tasks.byStatus.IN_PROGRESS },
+              { status: 'IN_REVIEW', label: 'In Review', dot: 'bg-indigo-500', count: data.tasks.byStatus.IN_REVIEW },
+              { status: 'DONE', label: 'Done', dot: 'bg-emerald-500', count: data.tasks.byStatus.DONE },
+            ].map((seg) => (
+              <Link
+                key={seg.status}
+                to={hasPermission('TASK_VIEW') ? `/tasks/my?status=${seg.status}` : '/dashboard'}
+                className="flex items-center gap-2 rounded-lg border border-slate-200/70 bg-slate-50/70 hover:bg-slate-100 px-2.5 py-1.5 transition-colors"
+              >
+                <span className={`h-2.5 w-2.5 rounded-full ${seg.dot}`} />
+                <span className="text-slate-600">{seg.label}:</span>
+                <span className="font-semibold text-slate-900 tabular-nums ml-auto">{seg.count}</span>
+              </Link>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* My Tasks List */}

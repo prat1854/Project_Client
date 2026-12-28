@@ -17,6 +17,8 @@ const TYPE_LABELS: Record<string, string> = {
   LEAVE_CANCELLED: 'Leave Cancelled',
   ATTENDANCE_CORRECTION_REQUESTED: 'Attendance Correction Requested',
   ATTENDANCE_CORRECTION_DECIDED: 'Attendance Correction Decided',
+  TASK_OVERDUE: 'Task Overdue',
+  TEAM_TASK_OVERDUE: 'Team Task Overdue',
 };
 
 export const NotificationPreferencesPage: React.FC = () => {
@@ -24,6 +26,7 @@ export const NotificationPreferencesPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [emailAvailable, setEmailAvailable] = useState(true);
+  const [taskReminderDays, setTaskReminderDays] = useState<number>(3);
   const [prefs, setPrefs] = useState<ChannelPreferenceItem[]>([]);
 
   const load = useCallback(async () => {
@@ -31,6 +34,7 @@ export const NotificationPreferencesPage: React.FC = () => {
     try {
       const res = await apiFetch<NotificationPreferencesResponse>('/notifications/preferences');
       setEmailAvailable(res.emailAvailable);
+      if (typeof res.taskReminderDays === 'number') setTaskReminderDays(res.taskReminderDays);
       setPrefs(res.preferences);
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : 'Failed to load preferences', 'error');
@@ -54,9 +58,13 @@ export const NotificationPreferencesPage: React.FC = () => {
     try {
       const res = await apiFetch<NotificationPreferencesResponse>('/notifications/preferences', {
         method: 'PUT',
-        body: { preferences: prefs },
+        body: {
+          taskReminderDays: Math.min(30, Math.max(0, Number(taskReminderDays) || 0)),
+          preferences: prefs,
+        },
       });
       setEmailAvailable(res.emailAvailable);
+      if (typeof res.taskReminderDays === 'number') setTaskReminderDays(res.taskReminderDays);
       setPrefs(res.preferences);
       showToast('Notification preferences saved');
     } catch (err: unknown) {
@@ -92,6 +100,26 @@ export const NotificationPreferencesPage: React.FC = () => {
           </span>
         </div>
       )}
+
+      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold text-slate-900">Task Due Reminder Lead Time</p>
+          <p className="text-xs text-slate-500">
+            Receive reminders this many days before a task is due (0–30 days).
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <input
+            type="number"
+            min={0}
+            max={30}
+            value={taskReminderDays}
+            onChange={(e) => setTaskReminderDays(Number(e.target.value))}
+            className="w-20 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-mono text-center"
+          />
+          <span className="text-xs text-slate-500">days</span>
+        </div>
+      </div>
 
       <div className="rounded-xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
         <table className="w-full text-left text-sm">

@@ -96,18 +96,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose, n
 
     const quickActions: CommandItem[] = [
       {
-        id: 'act-checkin',
+        id: 'act-attendance',
         group: 'Quick Actions',
-        label: 'Check In (Office)',
-        sublabel: 'Record today’s attendance',
+        label: 'Open Attendance',
+        sublabel: 'View monthly calendar & corrections',
         icon: <Clock className="w-4 h-4 text-emerald-600" />,
-        onSelect: async () => {
-          try {
-            await apiFetch('/attendance/check-in', { method: 'POST', body: { workMode: 'OFFICE' } });
-            showToast('Checked in (Office)');
-          } catch (err: unknown) {
-            showToast(err instanceof Error ? err.message : 'Check-in failed', 'error');
-          }
+        onSelect: () => {
+          navigate('/attendance');
           onClose();
         },
       },

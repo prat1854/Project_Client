@@ -201,6 +201,18 @@ export interface DashboardData {
     dueSoon: number;
     byStatus: Record<TaskStatus, number>;
   } | null;
+  attendanceToday?: {
+    date: string;
+    present: number;
+    fromHome: number;
+    late: number;
+    notRecorded: number;
+    byStatus?: Record<string, number>;
+  } | null;
+  pendingApprovals?: {
+    leave: number;
+    corrections: number;
+  } | null;
 }
 
 export interface AppNotification {
@@ -381,6 +393,7 @@ export interface ChannelPreferenceItem {
 
 export interface NotificationPreferencesResponse {
   emailAvailable: boolean;
+  taskReminderDays?: number;
   preferences: ChannelPreferenceItem[];
 }
 

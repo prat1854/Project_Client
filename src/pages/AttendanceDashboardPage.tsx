@@ -1,15 +1,16 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
-  LogIn,
-  LogOut,
   ChevronLeft,
   ChevronRight,
   Calendar as CalendarIcon,
-  CheckCircle2,
   Users,
   Pencil,
+  Download,
+  Upload,
+  CalendarPlus,
 } from 'lucide-react';
-import { apiFetch } from '../lib/api';
+import { API_BASE_URL, apiFetch, getAccessToken } from '../lib/api';
 import type {
   AttendanceCalendarResponse,
   AttendanceCorrectionItem,
@@ -40,19 +41,20 @@ const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const AttendanceDashboardPage: React.FC = () => {
   const { user, hasPermission, lastLiveEvent } = useAuth();
   const { showToast } = useToast();
+  const [searchParams] = useSearchParams();
 
   const [now, setNow] = useState(new Date());
   const [month, setMonth] = useState(() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   });
-  const [tab, setTab] = useState<'my' | 'team' | 'corrections'>('my');
+  const [tab, setTab] = useState<'my' | 'team' | 'corrections'>(() =>
+    searchParams.get('tab') === 'corrections' ? 'corrections' : 'my'
+  );
   const [selectedUserId, setSelectedUserId] = useState<string>('');
-  const [workMode, setWorkMode] = useState<'OFFICE' | 'HOME'>('OFFICE');
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
   const [selectedDay, setSelectedDay] = useState<AttendanceCalendarResponse['days'][number] | null>(null);
 
-  const [todayRec, setTodayRec] = useState<AttendanceRecord | null>(null);
   const [myMonth, setMyMonth] = useState<AttendanceMyMonth | null>(null);
   const [calendar, setCalendar] = useState<AttendanceCalendarResponse | null>(null);
   const [teamRecords, setTeamRecords] = useState<AttendanceRecord[]>([]);
@@ -60,7 +62,21 @@ export const AttendanceDashboardPage: React.FC = () => {
   const [myCorrections, setMyCorrections] = useState<AttendanceCorrectionItem[]>([]);
   const [teamCorrections, setTeamCorrections] = useState<AttendanceCorrectionItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [punching, setPunching] = useState(false);
+
+  // Excel Template & Upload (ATTENDANCE_MANAGE)
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [downloadingTpl, setDownloadingTpl] = useState(false);
+  const [uploadingSheet, setUploadingSheet] = useState(false);
+  const [uploadErrors, setUploadErrors] = useState<Record<string, string> | null>(null);
+
+  // Edit Single Day modal (PUT /attendance/days)
+  const [dayModalOpen, setDayModalOpen] = useState(false);
+  const [dayUserId, setDayUserId] = useState<number | ''>('');
+  const [dayDate, setDayDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [dayIn, setDayIn] = useState('09:30');
+  const [dayOut, setDayOut] = useState('18:30');
+  const [dayMode, setDayMode] = useState<'OFFICE' | 'HOME'>('OFFICE');
+  const [savingDay, setSavingDay] = useState(false);
 
   // Request Correction modal (employee self-service)
   const [reqCorrOpen, setReqCorrOpen] = useState(false);
@@ -89,11 +105,7 @@ export const AttendanceDashboardPage: React.FC = () => {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [todayRes, myRes] = await Promise.all([
-        apiFetch<AttendanceRecord | null>('/attendance/today'),
-        apiFetch<AttendanceMyMonth>(`/attendance/my?month=${month}`),
-      ]);
-      setTodayRec(todayRes);
+      const myRes = await apiFetch<AttendanceMyMonth>(`/attendance/my?month=${month}`);
       setMyMonth(myRes);
 
       const calQuery = selectedUserId
@@ -158,29 +170,82 @@ export const AttendanceDashboardPage: React.FC = () => {
     setMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
   };
 
-  const handleCheckIn = async () => {
-    setPunching(true);
+  const handleDownloadTemplate = async () => {
+    setDownloadingTpl(true);
     try {
-      await apiFetch('/attendance/check-in', { method: 'POST', body: { workMode } });
-      showToast(`Checked in (${workMode === 'HOME' ? 'Work From Home' : 'Office'})`);
-      loadAll();
+      const token = getAccessToken();
+      const res = await fetch(`${API_BASE_URL}/attendance/template?month=${month}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error(`Failed to download template (${res.status})`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `attendance-template-${month}.xlsx`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`Downloaded template for ${month}`);
     } catch (err: unknown) {
-      showToast(err instanceof Error ? err.message : 'Check-in failed', 'error');
+      showToast(err instanceof Error ? err.message : 'Template download failed', 'error');
     } finally {
-      setPunching(false);
+      setDownloadingTpl(false);
     }
   };
 
-  const handleCheckOut = async () => {
-    setPunching(true);
+  const handleUploadSheet = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingSheet(true);
+    setUploadErrors(null);
     try {
-      await apiFetch('/attendance/check-out', { method: 'POST' });
-      showToast('Checked out');
+      const token = getAccessToken();
+      const form = new FormData();
+      form.append('file', file);
+      const res = await fetch(`${API_BASE_URL}/attendance/upload`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: form,
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        if (json?.errors && typeof json.errors === 'object') {
+          setUploadErrors(json.errors);
+        }
+        throw new Error(json?.message || `Upload failed (${res.status})`);
+      }
+      showToast('Monthly attendance sheet uploaded');
       loadAll();
     } catch (err: unknown) {
-      showToast(err instanceof Error ? err.message : 'Check-out failed', 'error');
+      showToast(err instanceof Error ? err.message : 'Upload failed', 'error');
     } finally {
-      setPunching(false);
+      setUploadingSheet(false);
+    }
+  };
+
+  const handleSaveSingleDay = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!dayUserId) return;
+    setSavingDay(true);
+    try {
+      await apiFetch('/attendance/days', {
+        method: 'PUT',
+        body: {
+          userId: Number(dayUserId),
+          date: dayDate,
+          workMode: dayMode,
+          ...(dayIn ? { checkInAt: new Date(`${dayDate}T${dayIn}:00`).toISOString() } : {}),
+          ...(dayOut ? { checkOutAt: new Date(`${dayDate}T${dayOut}:00`).toISOString() } : {}),
+        },
+      });
+      showToast('Attendance day saved');
+      setDayModalOpen(false);
+      loadAll();
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Failed to save day', 'error');
+    } finally {
+      setSavingDay(false);
     }
   };
 
@@ -216,18 +281,10 @@ export const AttendanceDashboardPage: React.FC = () => {
 
   const firstDow = calendar?.days[0] ? new Date(`${calendar.days[0].date}T00:00:00`).getDay() : 0;
 
-  const formatLiveElapsed = (startIso: string) => {
-    const secs = Math.max(0, Math.floor((now.getTime() - new Date(startIso).getTime()) / 1000));
-    const h = String(Math.floor(secs / 3600)).padStart(2, '0');
-    const m = String(Math.floor((secs % 3600) / 60)).padStart(2, '0');
-    const s = String(secs % 60).padStart(2, '0');
-    return `${h}:${m}:${s}`;
-  };
-
   return (
     <div className="space-y-5 animate-tab-enter">
       {/* Top Compact Action Strip */}
-      <div className="rounded-xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-sm">
+      <div className="rounded-xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-sm space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-500">
@@ -247,67 +304,67 @@ export const AttendanceDashboardPage: React.FC = () => {
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="text-2xl font-bold tracking-tight text-slate-900">Attendance</h1>
-              {!todayRec ? (
-                <Badge variant="neutral">Not Checked In</Badge>
-              ) : !todayRec.checkOutAt ? (
-                <Badge variant="emerald">
-                  Checked In · {todayRec.checkInAt ? formatLiveElapsed(todayRec.checkInAt) : ''}
-                </Badge>
-              ) : (
+              {myMonth && (
                 <Badge variant="indigo">
-                  Completed · {todayRec.workedMinutes !== null ? `${(todayRec.workedMinutes / 60).toFixed(1)}h` : ''}
+                  {myMonth.daysPresent}d present · {(myMonth.workedMinutes / 60).toFixed(1)}h this month
                 </Badge>
               )}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            {!todayRec ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {canManage && (
               <>
-                <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-medium border border-slate-200/80">
-                  <button
-                    type="button"
-                    onClick={() => setWorkMode('OFFICE')}
-                    className={`rounded-md px-2.5 py-1.5 transition-colors cursor-pointer ${
-                      workMode === 'OFFICE' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
-                    }`}
-                  >
-                    Office
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setWorkMode('HOME')}
-                    className={`rounded-md px-2.5 py-1.5 transition-colors cursor-pointer ${
-                      workMode === 'HOME' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
-                    }`}
-                  >
-                    WFH
-                  </button>
-                </div>
                 <Button
-                  onClick={handleCheckIn}
-                  loading={punching}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                  size="sm"
+                  variant="secondary"
+                  loading={downloadingTpl}
+                  onClick={handleDownloadTemplate}
                 >
-                  <LogIn className="w-4 h-4" /> Check In
+                  <Download className="w-3.5 h-3.5" /> Download Template
+                </Button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".xlsx,.xls"
+                  onChange={handleUploadSheet}
+                  className="hidden"
+                />
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={uploadingSheet}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <Upload className="w-3.5 h-3.5" /> Upload Sheet
+                </Button>
+                <Button
+                  size="sm"
+                  className="bg-blue-600 hover:bg-blue-700"
+                  onClick={() => {
+                    if (!dayUserId && teamUsers[0]) setDayUserId(teamUsers[0].id);
+                    setDayModalOpen(true);
+                  }}
+                >
+                  <CalendarPlus className="w-3.5 h-3.5" /> Edit Single Day
                 </Button>
               </>
-            ) : !todayRec.checkOutAt ? (
-              <Button
-                onClick={handleCheckOut}
-                loading={punching}
-                variant="danger"
-              >
-                <LogOut className="w-4 h-4" /> Check Out
-              </Button>
-            ) : (
-              <div className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
-                <CheckCircle2 className="w-4 h-4" />
-                <span>Shift Done</span>
-              </div>
             )}
           </div>
         </div>
+
+        {uploadErrors && (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 space-y-1">
+            <p className="font-semibold">Sheet upload validation errors:</p>
+            <ul className="list-disc pl-5 space-y-0.5 font-mono">
+              {Object.entries(uploadErrors).map(([cell, msg]) => (
+                <li key={cell}>
+                  <strong>{cell}:</strong> {msg}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
 
       {/* Tabs & User selector */}
@@ -836,6 +893,84 @@ export const AttendanceDashboardPage: React.FC = () => {
             </Button>
             <Button type="submit" loading={submittingReq} className="bg-blue-600 hover:bg-blue-700">
               Submit Request
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Edit Single Day Modal (PUT /attendance/days) */}
+      <Modal
+        open={dayModalOpen}
+        onClose={() => setDayModalOpen(false)}
+        title="Edit Single Day Attendance"
+        maxWidth="sm"
+      >
+        <form onSubmit={handleSaveSingleDay} className="space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Employee</label>
+            <select
+              value={dayUserId}
+              onChange={(e) => setDayUserId(Number(e.target.value))}
+              required
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+            >
+              <option value="">Select employee...</option>
+              {teamUsers.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.fullName} (@{u.username})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Date</label>
+              <input
+                type="date"
+                value={dayDate}
+                onChange={(e) => setDayDate(e.target.value)}
+                required
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Work Mode</label>
+              <select
+                value={dayMode}
+                onChange={(e) => setDayMode(e.target.value as 'OFFICE' | 'HOME')}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+              >
+                <option value="OFFICE">Office</option>
+                <option value="HOME">Work From Home</option>
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Check In</label>
+              <input
+                type="time"
+                value={dayIn}
+                onChange={(e) => setDayIn(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Check Out</label>
+              <input
+                type="time"
+                value={dayOut}
+                onChange={(e) => setDayOut(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setDayModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={savingDay} className="bg-blue-600 hover:bg-blue-700">
+              Save Day
             </Button>
           </div>
         </form>

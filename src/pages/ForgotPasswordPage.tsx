@@ -1,18 +1,21 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Layers, ArrowLeft } from 'lucide-react';
+import { Layers, ArrowLeft, Eye, EyeOff, Sun, Moon, Waves } from 'lucide-react';
 import { apiFetch, ApiError } from '../lib/api';
+import { useTheme, type AppTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
 import { Button } from '../components/ui/Button';
 
 export const ForgotPasswordPage: React.FC = () => {
   const { showToast } = useToast();
+  const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
 
   const [step, setStep] = useState<'request' | 'reset'>('request');
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [showPw, setShowPw] = useState(false);
   const [infoMessage, setInfoMessage] = useState('');
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -63,8 +66,32 @@ export const ForgotPasswordPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4 py-10">
-      <div className="w-full max-w-md space-y-6">
+    <div className="min-h-screen flex flex-col bg-slate-50 px-4 py-6">
+      <div className="flex justify-end max-w-5xl w-full mx-auto">
+        <div className="flex items-center rounded-lg border border-slate-200 bg-white p-0.5 shadow-2xs">
+          {(
+            [
+              { id: 'light', label: 'Light', icon: <Sun className="w-3.5 h-3.5" /> },
+              { id: 'dark', label: 'Dark', icon: <Moon className="w-3.5 h-3.5" /> },
+              { id: 'ocean', label: 'Ocean', icon: <Waves className="w-3.5 h-3.5" /> },
+            ] as Array<{ id: AppTheme; label: string; icon: React.ReactNode }>
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTheme(t.id)}
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                theme === t.id ? 'bg-blue-50 text-blue-600' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {t.icon}
+              <span className="hidden sm:inline">{t.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="w-full max-w-md mx-auto my-auto space-y-6 animate-fade-slide-up">
         <div className="text-center">
           <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm">
             <Layers className="w-5 h-5" />
@@ -138,14 +165,23 @@ export const ForgotPasswordPage: React.FC = () => {
                 <label className="block text-xs font-medium text-slate-700 mb-1">
                   New Password
                 </label>
-                <input
-                  type="password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="8 to 72 chars, letter + number"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
-                  required
-                />
+                <div className="relative">
+                  <input
+                    type={showPw ? 'text' : 'password'}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="8 to 72 chars, letter + number"
+                    className="w-full rounded-lg border border-slate-300 pl-3 pr-9 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPw((s) => !s)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
                 {fieldErrors.newPassword && (
                   <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.newPassword}</p>
                 )}
