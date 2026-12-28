@@ -129,7 +129,7 @@ export async function apiFetch<T>(
     try {
       await refreshing;
     } catch (e) {
-      if (e instanceof ApiError && e.status) {
+      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
         clearTokens();
       }
       throw e;

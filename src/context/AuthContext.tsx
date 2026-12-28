@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
+  ApiError,
   apiFetch,
   clearTokens,
   getAccessToken,
@@ -38,9 +39,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const me = await apiFetch<AuthMe>('/auth/me');
       setUser(me);
-    } catch {
-      clearTokens();
-      setUser(null);
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        clearTokens();
+        setUser(null);
+      }
     } finally {
       setLoading(false);
     }
