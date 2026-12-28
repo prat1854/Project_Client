@@ -59,12 +59,28 @@ async function send(path: string, method: string, body?: unknown): Promise<Respo
     headers.Authorization = `Bearer ${token}`;
   }
 
-  return fetch(`${API_BASE_URL}${path}`, {
-    method,
-    headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(30000),
-  });
+  try {
+    return await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(90000),
+    });
+  } catch (err: unknown) {
+    if (
+      err instanceof DOMException &&
+      (err.name === 'TimeoutError' || err.name === 'AbortError')
+    ) {
+      throw new ApiError(
+        'The server is waking up from sleep (this can take up to 90 seconds on the free tier). Please wait a moment and try again.',
+        504
+      );
+    }
+    throw new ApiError(
+      'Unable to reach the server. If it was asleep, it may still be starting up — please try again in a few seconds.',
+      503
+    );
+  }
 }
 
 async function read<T>(res: Response): Promise<T> {
